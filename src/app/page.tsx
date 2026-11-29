@@ -10,6 +10,7 @@ import { api, saveToken, useHydrated } from "@/lib/client";
 import { HowToPlay } from "@/components/HowToPlay";
 import { MotionSettings } from "@/components/MotionSettings";
 import { AgeGate } from "@/components/AgeGate";
+import { PlayToPayLine } from "@/components/PlayToPay";
 import { NICKNAMES, isMinor, readGate } from "@/lib/gate";
 import { NAME_MAX } from "@/lib/names";
 
@@ -46,7 +47,10 @@ export default function Home() {
 
 function Entry() {
   const router = useRouter();
-  const invited = (useSearchParams().get("code") ?? "").toUpperCase().slice(0, 5);
+  const params = useSearchParams();
+  const invited = (params.get("code") ?? "").toUpperCase().slice(0, 5);
+  /** back from Google sign-in (PLAY TO PAY): open the points sheet */
+  const pointsBack = params.get("points") === "1";
   const [code, setCode] = useState(invited);
   const [ask, setAsk] = useState<null | "create" | "join" | "bots" | "learn">(null);
   // LEARN BY PLAYING (2026-10-09): offered once to a first-time visitor — skippable
@@ -183,6 +187,8 @@ function Entry() {
           className="btn-line flex min-h-[52px] w-full items-center justify-center whitespace-nowrap rounded-full px-6 text-[16px] font-semibold">
           How to play
         </button>
+        {/* PLAY TO PAY (owner 2026-11-29): under-18s only play with bots, so they never see it */}
+        {!minor && !invited && <PlayToPayLine startOpen={pointsBack} />}
 
         {!invited && !minor && (
           <div className="mt-2 flex items-center gap-2">

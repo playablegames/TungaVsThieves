@@ -16,10 +16,12 @@ export const saveToken = (code: string, token: string) => {
 export const loadToken = (code: string) =>
   typeof window === "undefined" ? null : sessionStorage.getItem(KEY(code)) ?? localStorage.getItem(KEY(code));
 
-async function call<T>(path: string, init: RequestInit & { token?: string | null } = {}): Promise<T> {
+async function call<T>(path: string, init: RequestInit & { token?: string | null; signedIn?: boolean } = {}): Promise<T> {
+  // PLAY TO PAY: create/join carry the Google sign-in (if any) so the server can tie the seat to the account
+  const bearer = init.signedIn ? await accessToken() : null;
   const res = await fetch(path, {
     ...init,
-    headers: { "Content-Type": "application/json", ...(init.token ? { "x-player-token": init.token } : {}) },
+    headers: { "Content-Type": "application/json", ...(init.token ? { "x-player-token": init.token } : {}), ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
     cache: "no-store",
   });
   const json = await res.json().catch(() => ({}));
@@ -30,13 +32,13 @@ async function call<T>(path: string, init: RequestInit & { token?: string | null
 export const api = {
   /** (owner 2026-11-24) optional phone/email for the Playable Games WhatsApp group; never tied to a game */
   contact: (name: string, phone: string, email: string) => call<{ ok: true }>("/api/contact", { method: "POST", body: JSON.stringify({ name, phone, email }) }),
-  create: (name: string) => call<{ code: string; token: string }>("/api/games", { method: "POST", body: JSON.stringify({ name, games: gamesPlayed() }) }),
+  create: (name: string) => call<{ code: string; token: string }>("/api/games", { method: "POST", signedIn: true, body: JSON.stringify({ name, games: gamesPlayed() }) }),
   /** Play with bots: you + `bots` bots, dealt and started, in one call (2026-10-14) */
-  createWithBots: (name: string, bots: number) => call<{ code: string; token: string }>("/api/games", { method: "POST", body: JSON.stringify({ name, bots, games: gamesPlayed() }) }),
+  createWithBots: (name: string, bots: number) => call<{ code: string; token: string }>("/api/games", { method: "POST", signedIn: true, body: JSON.stringify({ name, bots, games: gamesPlayed() }) }),
   /** (2026-11-18) what a code leads to, before you type a name */
   peek: (code: string) => call<{ code: string; open: boolean; players: number; max: number; reason: string | null }>(`/api/games/${code}/peek`),
   join: (code: string, name: string) =>
-    call<{ code: string; token: string }>(`/api/games/${code}/join`, { method: "POST", body: JSON.stringify({ name, games: gamesPlayed() }) }),
+    call<{ code: string; token: string }>(`/api/games/${code}/join`, { method: "POST", signedIn: true, body: JSON.stringify({ name, games: gamesPlayed() }) }),
   start: (code: string, token: string) => call(`/api/games/${code}/start`, { method: "POST", token }),
   act: (code: string, token: string, m: Move) => call(`/api/games/${code}/act`, { method: "POST", token, body: JSON.stringify(m) }),
   addBot: (code: string, token: string, count = 1) => call(`/api/games/${code}/bots`, { method: "POST", token, body: JSON.stringify({ count }) }),
@@ -64,6 +66,36 @@ export const api = {
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SB_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 export const realtime = SB_URL && SB_ANON ? createClient(SB_URL, SB_ANON) : null;
+
+// ------------------------------------------------------------------ PLAY TO PAY sign-in (Google, optional)
+/** the signed-in player's Supabase access token, or null for a guest */
+export async function accessToken(): Promise<string | null> {
+  if (!realtime) return null;
+  const { data } = await realtime.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+export const signInWithGoogle = () =>
+  realtime?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/?points=1` } });
+export const signOut = () => realtime?.auth.signOut();
+export type Points = { signedIn: true; email: string; points: number; goal: number; won: boolean; ended: boolean }
+  | { signedIn: false; ended: boolean };
+export async function fetchPoints(): Promise<Points> {
+  const t = await accessToken();
+  const res = await fetch("/api/points", t ? { headers: { Authorization: `Bearer ${t}` }, cache: "no-store" } : { cache: "no-store" });
+  return res.ok ? ((await res.json()) as Points) : { signedIn: false, ended: false };
+}
+/** points for the home line; refreshes when the sign-in changes */
+export function usePoints(): Points | null {
+  const [p, setP] = useState<Points | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => { void fetchPoints().then((x) => { if (live) setP(x); }); };
+    load();
+    const sub = realtime?.auth.onAuthStateChange(() => load());
+    return () => { live = false; sub?.data.subscription.unsubscribe(); };
+  }, []);
+  return p;
+}
 
 const noop = () => () => {};
 /** false during server render and hydration, true once running in the browser */
@@ -97,6 +129,22 @@ export function useGame(code: string) {
     } finally {
       busy.current = false;
     }
+  }, [code, token]);
+
+  // PLAY TO PAY: signed in (now or after sitting down) -> tie the account to this seat, once per table per tab
+  useEffect(() => {
+    if (!token) return;
+    const k = `tunga:acct:${code.toUpperCase()}`;
+    const tie = async () => {
+      if (sessionStorage.getItem(k)) return;
+      const t = await accessToken();
+      if (!t) return;
+      const res = await fetch(`/api/games/${code}/account`, { method: "POST", headers: { "x-player-token": token, Authorization: `Bearer ${t}` } });
+      if (res.ok) sessionStorage.setItem(k, "1");
+    };
+    void tie();
+    const sub = realtime?.auth.onAuthStateChange((e) => { if (e === "SIGNED_IN") void tie(); });
+    return () => sub?.data.subscription.unsubscribe();
   }, [code, token]);
 
   useEffect(() => {

@@ -21,7 +21,9 @@ export interface GameRow {
     /** TURN ALERTS: this phone's web-push subscription, and whether it has switched away from the game right now */
     push?: { endpoint: string; keys: { p256dh: string; auth: string } } | null; hidden?: boolean;
     /** (designer 2026-10-14) the host muted this player's voice: mic held shut (messages stay open) */
-    muted?: boolean }[];
+    muted?: boolean;
+    /** PLAY TO PAY (2026-11-29): the signed-in Google account in this seat (server-verified), if any */
+    uid?: string }[];
   state: State | null;
   /** PLAY AGAIN: the table this group moved on to */
   next?: string | null;

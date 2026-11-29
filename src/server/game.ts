@@ -9,6 +9,7 @@ import { livekitConfigured, voicePasses } from "./livekit";
 import { sendPush, type Alert } from "./push";
 import { BotTable, talkyOf, type BotSeat } from "./bots";
 import { ping, store, type ChatMessage, type GameRow, type Timers } from "./store";
+import { awardTable, claimSeat } from "./points";
 import { NAME_MAX } from "@/lib/names";
 import { filmFor } from "@/components/table/films";
 import { ACTIONS, besideMe, closeVoteNow, move, newGame, RuleError, TABLE, tell, timeoutMove, view, waitingOn, type Move, type State } from "@/rules/game";
@@ -78,6 +79,8 @@ async function mutate(code: string, f: (row: GameRow) => GameRow): Promise<GameR
     next.version = row.version + 1;
     if (await store.update(next, row.version)) {
       await ping(next.code, next.version);
+      // PLAY TO PAY: the write that ends the game reports it once (pp_award also refuses a second payout)
+      if (next.status === "over" && row.status !== "over") await awardTable(next).catch((e) => console.error("award", e));
       return next;
     }
   }
@@ -189,11 +192,11 @@ function deal(row: GameRow): GameRow {
 /** a person's games played, as sent by their phone (a number 0-999, else unknown) */
 const gamesOf = (g: unknown) => { const n = Math.floor(Number(g)); return Number.isFinite(n) && n >= 0 ? Math.min(999, n) : undefined; };
 
-export async function createRoom(name: unknown, games?: unknown) {
+export async function createRoom(name: unknown, games?: unknown, uid?: string) {
   const token = newToken();
   for (let i = 0; i < 10; i++) {
     const row: GameRow = {
-      code: newCode(), version: 1, status: "lobby", hostToken: token, lobby: [{ name: cleanName(name), token, games: gamesOf(games) }],
+      code: newCode(), version: 1, status: "lobby", hostToken: token, lobby: [{ name: cleanName(name), token, games: gamesOf(games), ...(uid ? { uid } : {}) }],
       state: null, deadline: null, timers: DEFAULT_TIMERS, createdAt: new Date().toISOString(),
     };
     if (await store.create(row)) return { code: row.code, token };
@@ -202,10 +205,10 @@ export async function createRoom(name: unknown, games?: unknown) {
 }
 
 /** PLAY WITH BOTS in one call: you and the bots seated, dealt and started in a single write */
-export async function createBotGame(name: unknown, count: unknown, games?: unknown) {
+export async function createBotGame(name: unknown, count: unknown, games?: unknown, uid?: string) {
   const token = newToken();
   const k = Math.max(MIN_PLAYERS - 1, Math.min(MAX_PLAYERS - 1, Math.floor(Number(count) || MIN_PLAYERS - 1)));
-  const lobby: GameRow["lobby"] = [{ name: cleanName(name), token, games: gamesOf(games) }];
+  const lobby: GameRow["lobby"] = [{ name: cleanName(name), token, games: gamesOf(games), ...(uid ? { uid } : {}) }];
   for (let i = 0; i < k; i++) lobby.push({ name: botName(lobby), token: newToken(), bot: true, skill: BOT_SKILLS[i % BOT_SKILLS.length] });
   // (owner 2026-11-23: "bots didn't have the same lobby as players") the table opens in the lobby like any other;
   // the host starts it from there (seats are shuffled and skills set at the start)
@@ -224,11 +227,11 @@ function shuffleSeats(lobby: GameRow["lobby"]) {
   for (let i = lobby.length - 1; i > 0; i--) { const j = randomInt(i + 1); [lobby[i], lobby[j]] = [lobby[j], lobby[i]]; }
 }
 
-export async function joinRoom(code: string, name: unknown, hops = 0, games?: unknown): Promise<{ code: string; token: string }> {
+export async function joinRoom(code: string, name: unknown, hops = 0, games?: unknown, uid?: string): Promise<{ code: string; token: string }> {
   const n = cleanName(name);
   const row = await load(code);
   // an old code after PLAY AGAIN leads on to the new table
-  if (row.status === "over" && row.next && hops < 5) return joinRoom(row.next, name, hops + 1, games);
+  if (row.status === "over" && row.next && hops < 5) return joinRoom(row.next, name, hops + 1, games, uid);
   // YOUR NAME IS YOUR SEAT: a player already here (new phone, cleared browser) gets their seat back by typing the same name
   const mine = row.lobby.find((p) => !p.bot && p.name.toLowerCase() === n.toLowerCase());
   if (mine) return { code: row.code, token: mine.token };
@@ -238,7 +241,7 @@ export async function joinRoom(code: string, name: unknown, hops = 0, games?: un
     if (r.status !== "lobby") throw new HttpError(409, r.status === "over" ? "This game is over — ask the host for the new table's code" : "This game has already started — join with the name you played under to take your seat back");
     if (r.lobby.length >= MAX_PLAYERS) throw new HttpError(409, `The table is full (${MAX_PLAYERS})`);
     if (r.lobby.some((p) => p.name.toLowerCase() === n.toLowerCase())) throw new HttpError(409, "That name belongs to a bot here — pick another");
-    r.lobby.push({ name: n, token, games: gamesOf(games) });
+    r.lobby.push({ name: n, token, games: gamesOf(games), ...(uid ? { uid } : {}) });
     return r;
   });
   return { code: row.code, token };
@@ -307,7 +310,7 @@ export async function rematch(code: string, token: string | null): Promise<{ cod
   for (let i = 0; i < 10; i++) {
     const fresh: GameRow = {
       code: newCode(), version: 1, status: "lobby", hostToken: row.hostToken,
-      lobby: row.lobby.map((p) => ({ name: p.name, token: p.token, ...(p.bot ? { bot: true, skill: p.skill ?? "average" } : {}), ...(p.push ? { push: p.push } : {}), ...(p.games !== undefined ? { games: p.games + 1 } : {}) })),
+      lobby: row.lobby.map((p) => ({ name: p.name, token: p.token, ...(p.bot ? { bot: true, skill: p.skill ?? "average" } : {}), ...(p.push ? { push: p.push } : {}), ...(p.games !== undefined ? { games: p.games + 1 } : {}), ...(p.uid ? { uid: p.uid } : {}) })),
       state: null, deadline: null, timers: row.timers, createdAt: new Date().toISOString(),
     };
     if (!(await store.create(fresh))) continue;
@@ -417,6 +420,16 @@ export async function tick(code: string) {
 }
 
 /** the player taps "I'm back": the stand-in leaves their seat */
+/** PLAY TO PAY: a player who signed in after sitting down ties the account to their seat (before the game ends) */
+export async function attachAccount(code: string, token: string | null, uid: string | undefined) {
+  if (!uid) throw new HttpError(401, "Sign in first");
+  const row = await load(code);
+  const at = seatOf(row, token);
+  if (row.status === "over" || row.lobby[at].uid) return { ok: true };
+  await mutate(code, (r) => (r.status === "over" ? r : claimSeat(r, seatOf(r, token), uid)));
+  return { ok: true };
+}
+
 export async function reclaim(code: string, token: string | null) {
   await play(code, (row) => {
     const at = seatOf(row, token);
