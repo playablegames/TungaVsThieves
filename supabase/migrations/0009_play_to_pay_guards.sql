@@ -17,7 +17,7 @@
 
 insert into public.pp_settings (key, value) values
   ('paused', 'false'),
-  ('min_game_secs', '480'),
+  ('min_game_secs', '240'),
   ('max_wins_per_day', '5'),
   ('max_group_wins_per_day', '3'),
   ('max_boxes_per_week', '3'),
@@ -25,7 +25,7 @@ insert into public.pp_settings (key, value) values
   ('flag_group_share', '0.6'),
   ('flag_win_rate', '0.7'),
   ('flag_min_games', '20'),
-  ('flag_short_secs', '600')
+  ('flag_short_secs', '300')
 on conflict (key) do nothing;
 
 create or replace function public.pp_num(p_key text) returns numeric
