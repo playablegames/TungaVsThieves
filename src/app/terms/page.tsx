@@ -4,10 +4,17 @@
 import type { Metadata } from "next";
 import { A, LegalPage, Part, Points } from "@/components/LegalPage";
 import { ADULT_AGE, COMPANY } from "@/lib/legal";
+import { testWindow } from "@/server/points";
 
 export const metadata: Metadata = { title: "Terms of use — Tunga vs Thieves" };
+export const revalidate = 3600; // the Play to Pay dates come from the database (set on launch day)
 
-export default function Terms() {
+const day = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+
+export default async function Terms() {
+  const w = await testWindow().catch(() => null);
+  const when = w ? <>From <b>{day(w.from)}</b> to <b>{day(w.to)}</b></> : <>For 3 months from launch</>;
+  const until = w ? `on ${day(w.to)}` : "after those 3 months";
   return (
     <LegalPage title="Terms of use" lead="Tunga vs Thieves is a game of bluffing among friends. Lie about your cards as much as you like. Be decent to the people.">
       <Part title="Who can play">
@@ -41,8 +48,23 @@ export default function Terms() {
       <Part title="Voice and messages">
         <p>Voice at a table goes live between the phones and is not recorded by us. Messages you send are kept with that game. See <A href="/privacy">Privacy</A>.</p>
       </Part>
-      <Part title="It is a free game">
-        <p>There is no money in this game: no entry fee, no prizes, no bets, nothing to buy inside it. The printed card game is sold separately at <A href={COMPANY.site}>playablegames.in</A>.</p>
+      <Part title="Free to play. Win a free Bale box.">
+        <p>The game is free: no entry fee, no bets, nothing to pay to play.</p>
+        <p>{when}, while the 20 boxes last:</p>
+        <Points items={[
+          "Sign in with Google to collect points. It's optional; you can play without it.",
+          "You get 10 points for a win at a table with at least 4 players signed in. Computer players, and players who aren't signed in, don't count.",
+          <>Only players aged {ADULT_AGE} and over can collect points, because tables with other people are for {ADULT_AGE}+.</>,
+          "500 points = one free Bale box, delivered anywhere in India. One box per person.",
+          "Claiming the box uses all your points.",
+          "After you claim it, we may offer Tunga vs Thieves in the same parcel for ₹499, paid on delivery. Saying no doesn't change your free box.",
+          "Points have no cash value. They can't be sold, transferred or exchanged for money.",
+          <>The offer ends {until}, or once 20 boxes are claimed, whichever comes first. Points not used by then are lost.</>,
+          "We can cancel points or a box won unfairly: one person using several accounts, fixed games, or bots and scripts.",
+          "If you refuse the delivery, the box isn't sent again.",
+          "We may change or end the offer. Boxes already claimed will still be sent.",
+        ]} />
+        <p>The printed card games are also sold at <A href={COMPANY.site}>playablegames.in</A>.</p>
       </Part>
       <Part title="Our work, your words">
         <p>The game, its rules, names and art belong to {COMPANY.name}. What you type or say stays yours; you let us carry it to the other players at your table and keep it with the game as described in Privacy.</p>

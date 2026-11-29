@@ -15,6 +15,17 @@ export const setPointsClient = (c: SupabaseClient | null) => { sb = c; };
 
 export const MIN_REAL = 4;
 
+/** the 3-month test window for the Terms page: ends_at in pp_settings (set on launch day); null before launch */
+export async function testWindow(): Promise<{ from: Date; to: Date } | null> {
+  if (!sb) return null;
+  const { data } = await sb.from("pp_settings").select("value").eq("key", "ends_at").maybeSingle();
+  const v = data?.value;
+  if (typeof v !== "string") return null;
+  const to = new Date(v), from = new Date(to);
+  from.setMonth(from.getMonth() - 3);
+  return Number.isNaN(to.getTime()) ? null : { from, to };
+}
+
 /** the signed-in user behind `Authorization: Bearer <access token>`, or null (guests play as before) */
 export async function userOf(req: Request): Promise<{ id: string; email: string } | null> {
   const h = req.headers.get("authorization");

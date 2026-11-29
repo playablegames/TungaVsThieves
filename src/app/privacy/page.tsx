@@ -8,7 +8,10 @@ export const metadata: Metadata = { title: "Privacy — Tunga vs Thieves" };
 
 /** what · where it goes · note */
 const ROWS: [string, string, string][] = [
-  ["The name you type", "Shown to your table and kept with the game.", "No account."],
+  ["Your Google account, only if you sign in to collect points", "Your email and Google ID, kept by us with your points.", "Used only to count your points and to stop one person using many accounts."],
+  ["Your points", "Each win that earned points, and the box you claimed.", "Deleted 1 year after the offer ends."],
+  ["Your delivery details, only if you claim a box", "Name, phone and address go into our shop's order system to deliver it.", "Kept with our sales records for as long as tax law requires."],
+  ["The name you type", "Shown to your table and kept with the game.", "No account needed to play."],
   ["Your WhatsApp number and email, only if you type them", "Asked once, before your first game. Both are optional. Kept by us, apart from the games.", "Used only by Playable Games for updates and marketing, on WhatsApp or email. Never asked from players under 18."],
   ["The game itself: moves, votes, accusations, chat lines", "Kept on our server with the game.", "Used to fix bugs and to make the computer players play more like people."],
   ["Messages you whisper to the player beside you", "Kept with the game. Only that player gets it.", "The table sees that you whispered, never what."],
@@ -21,7 +24,7 @@ const ROWS: [string, string, string][] = [
 
 export default function Privacy() {
   return (
-    <LegalPage title="Privacy" lead="No accounts, no ads, no tracking. Here is everything the game keeps.">
+    <LegalPage title="Privacy" lead="No ads, no tracking. Signing in is optional. Here is everything the game keeps.">
       <Part title="Who is responsible">
         <p>{COMPANY.name}, {COMPANY.address.slice(0, 2).join(", ")}. To reach us, see <A href="/contact">Contact and complaints</A>.</p>
       </Part>
@@ -42,7 +45,7 @@ export default function Privacy() {
         <p>The game asks when you were born before your first game. The date is not stored or sent to us: the phone remembers only whether you are {ADULT_AGE} or over. Players under {ADULT_AGE} play against the computer players with a nickname from a list. For them there is no chat, no voice, no typed name, no turn alerts, and we never ask for a phone number or email.</p>
       </Part>
       <Part title="Who helps us run it">
-        <p>The game runs on hosting from Vercel and a database from Supabase, voice may pass through a relay service so phones can reach each other, and reports reach us through our Google Workspace email. They handle the data only to run the game for us. Their servers may be outside India.</p>
+        <p>The game runs on hosting from Vercel and a database from Supabase, voice may pass through a relay service so phones can reach each other, and reports reach us through our Google Workspace email. If you collect points or claim a box: Google signs you in, our online shop (WooCommerce, hosted by Hostinger) holds the order, and our delivery partner WareIQ uses your name, phone and address only to deliver the parcel. They handle the data only to run the game for us. Their servers may be outside India.</p>
       </Part>
       <Part title="How long it is kept">
         <p>A game and everything sent in it, reports included, is deleted 90 days after its last move, or sooner if you ask us to delete it. Your WhatsApp number and email stay until you ask us to remove them. What is kept on your phone stays until you clear the browser or the app&apos;s data.</p>
@@ -53,6 +56,8 @@ export default function Privacy() {
           "Ask us to correct it or delete it.",
           "Take back your consent: stop playing and ask us to delete your games.",
           "Ask us to remove your WhatsApp number and email at any time.",
+          "Sign out at any time.",
+          "Ask us to delete your Google sign-in and points.",
           "Complain to us, and if you are not satisfied, to the Data Protection Board of India.",
         ]} />
         <p>Send the table code with your request so we can find the game: see <A href="/contact">Contact and complaints</A>, or use <b>Report a problem</b> in the menu at your table.</p>
