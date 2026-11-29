@@ -3,7 +3,8 @@
 // must be mentioned below as buttons not cards"; "no music in the lobby"; bot tables use this lobby too). The same
 // night village, courtyard, seats and garland as the game: people sit in their real seats as they join, empty seats
 // show "+" (tap to invite). The centre: table code (tap = copy link), who is seated, Add bot + Start game (host).
-// The roles in this game lie FACE UP in the seats [1.4c: the roles in play are public]; the bottom: Add bots,
+// The roles in play are public [1.4c]: the centre says how many villagers and thieves (owner 2026-11-29: cards face
+// up on the seats looked like who-is-what, so every seat shows its card BACK until the deal); the bottom: Add bots,
 // Invite friends, Start the game, one below another. The start: the cards flip to their backs (no table spin: owner 2026-11-24).
 // Voice safety: your mic starts OFF; tap a person to mute them for yourself, report them, or (host) remove them.
 import { useRouter } from "next/navigation";
@@ -18,19 +19,10 @@ import { MatEdge, VillageScene } from "./VillageScene";
 import { Seats } from "./Seats";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
 import { MicButton, REPORT_REASONS, useScale, type VoiceControls } from "./Table";
-import { roleArt } from "@/components/CardIcon";
 
 const gold = "inset 0 0 0 1.5px rgba(247,187,31,.6)";
 const goldBtn = "rounded-2xl bg-gradient-to-b from-[#f7c94a] to-[#e0a020] font-bold text-[#2a1404] shadow-[inset_0_1px_0_#ffe7a6,0_4px_0_#8a5a08] active:translate-y-0.5 disabled:opacity-45";
 const lineBtn = "rounded-2xl bg-gradient-to-b from-[#0d1f4a] to-[#061538] font-semibold text-[#ffe7a6] shadow-[inset_0_0_0_1.5px_rgba(247,187,31,.6)] active:scale-95 disabled:opacity-40";
-
-/** villagers and thieves laid round the table, the thieves spread out (display only) */
-function spread(v: string[], th: string[]): string[] {
-  const all = v.length + th.length, out: string[] = new Array(all).fill("");
-  th.forEach((r, k) => { out[Math.floor(((k + 0.5) * all) / th.length)] = r; });
-  let i = 0;
-  return out.map((r) => r || v[i++]);
-}
 
 /** the roles in play at a table of `n` (below the minimum: what the smallest table plays) */
 function rolesAt(table: Record<number, [number, number, number]>, n: number, min: number) {
@@ -75,10 +67,9 @@ export function WaitingRoom({ state, token, onStarted, voice, spinning = false }
   const now = rolesAt(lobby.table, n, lobby.min);
   // the seats round the table: everyone here, then a few empty ones (at least up to the smallest table)
   const seats = Math.min(lobby.max, Math.max(lobby.min, n + (n < 8 ? 2 : 1)));
-  // THE ROLES ON THE TABLE (owner 2026-11-23): the roles in this game lie face up in the seats, thieves spread round.
-  // Only what is in the game, not who gets what (that is dealt face down at the start).
-  const shown = spread(now.v, now.t);
-  const players = lobby.names.map((name, seat) => ({ seat, name, alive: true, role: backs ? null : shown[seat] ?? null }));
+  // every seat face down until the deal (owner 2026-11-29); the roles in play are named in the centre
+  const players = lobby.names.map((name, seat) => ({ seat, name, alive: true, role: null }));
+  const mix = `${now.v.length} villager${now.v.length === 1 ? "" : "s"} · ${now.t.length} ${now.t.length === 1 ? "thief" : "thieves"}`;
 
   async function run(f: () => Promise<unknown>) {
     play("tap"); setBusy(true); setErr(null);
@@ -123,6 +114,7 @@ export function WaitingRoom({ state, token, onStarted, voice, spinning = false }
             {copied ? "LINK COPIED ✓" : `TABLE ${state.code}`}
           </button>
           <p className="mt-0.5 text-[13px] text-[#ffe7a6e6]">{n} seated</p>
+          <p className="mt-0.5 text-[12px] text-[#ffe7a6b3]">{mix}</p>
           {!host && (
             <p className="font-display mt-2 rounded-lg bg-[#021230bf] px-2 py-[7px] text-[15px] font-black leading-tight text-white shadow-[inset_0_0_0_1px_rgba(247,187,31,.3)]">
               Waiting for {lobby.names[state.host] ?? "the host"}
@@ -132,18 +124,15 @@ export function WaitingRoom({ state, token, onStarted, voice, spinning = false }
         </div>
 
         <div className={`pointer-events-none absolute inset-0 z-[2] [&>*]:pointer-events-auto ${spinning ? "tt-flip" : ""}`}>
-        <Seats players={players} you={me} myRole={backs ? null : shown[me] ?? null} reveal={!backs} active={[]} total={seats} talking={voice?.talking} muted={voice?.muted}
+        <Seats players={players} you={me} myRole={null} reveal={!backs} active={[]} total={seats} talking={voice?.talking} muted={voice?.muted}
           onSeat={spinning ? undefined : (s) => { play("tap"); setOpen(s === me ? null : s); }} />
         {/* the empty seats: tap to invite */}
         {Array.from({ length: seats - n }, (_, k) => {
           const { x, y } = seatSpot(n + k, me, seats);
-          const r = backs ? null : shown[n + k];
           return (
-            <button key={`e${k}`} onClick={invite} aria-label={r ? `Empty seat (${r}): invite a friend` : "Empty seat: invite a friend"}
+            <button key={`e${k}`} onClick={invite} aria-label="Empty seat: invite a friend"
               className="absolute z-[2] grid h-[86px] w-[60px] -translate-x-1/2 -translate-y-1/2 place-items-center overflow-hidden rounded-[6px] border-[1.5px] border-dashed border-[#f7bb1f99] bg-[#02123080] text-[26px] text-[#f7bb1f] active:scale-95"
               style={{ left: x, top: y }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {r && <img src={roleArt(r) ?? ""} alt="" className="absolute inset-0 size-full object-cover opacity-45" />}
               <span className="relative grid size-8 place-items-center rounded-full bg-[#021230e6] text-[22px] leading-none shadow-[0_0_0_1.5px_#f7bb1f]">+</span>
             </button>
           );

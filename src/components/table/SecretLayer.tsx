@@ -13,7 +13,8 @@ import { useFilmPlaying } from "./FilmLayer";
 import { isThiefRole, secrets, type Secret } from "./knowledge";
 import { HAND_TOP } from "./layout";
 
-export function SecretLayer({ view }: { view: TableView }) {
+/** `hold`: another sheet is open (the roles in play at the start): the result waits behind it, never on top (2026-11-29) */
+export function SecretLayer({ view, hold = false }: { view: TableView; hold?: boolean }) {
   const film = useFilmPlaying();
   const all: Secret[] = secrets(view.events, view.you, view.players.map((p) => p.name));
   // results up to `done` are closed. Opening the table: the past is closed, except the newest result if it is only a few
@@ -23,7 +24,7 @@ export function SecretLayer({ view }: { view: TableView }) {
     return last && last.n >= lastN - 6 ? last.n - 1 : lastN;
   });
   const now = all.find((x) => x.n > done);
-  if (!now || film) return null;
+  if (!now || film || hold) return null;
   const close = () => { play("tap"); setDone(now.n); };
   const thief = now.role ? isThiefRole(now.role) : false;
 

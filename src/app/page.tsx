@@ -48,10 +48,22 @@ export default function Home() {
 function Entry() {
   const router = useRouter();
   const params = useSearchParams();
-  const invited = (params.get("code") ?? "").toUpperCase().slice(0, 5);
+  const linked = (params.get("code") ?? "").toUpperCase().slice(0, 5);
+  // (2026-11-29) a link to a table that doesn't exist or is over says so at once, and the screen is the normal home
+  const [deadLink, setDeadLink] = useState<string | null>(null);
+  const invited = deadLink ? "" : linked;
   /** back from Google sign-in (PLAY TO PAY): open the points sheet */
   const pointsBack = params.get("points") === "1";
   const [code, setCode] = useState(invited);
+  useEffect(() => {
+    if (!linked) return;
+    let live = true;
+    const dead = (why: string) => { setDeadLink(why); setCode(""); };
+    api.peek(linked)
+      .then((r) => { if (live && !r.open && /over/i.test(r.reason ?? "")) dead(`Table ${linked} is over. Ask for the new table's code, or start your own.`); })
+      .catch(() => { if (live) dead(`There's no table ${linked}. Check the link, or start your own.`); });
+    return () => { live = false; };
+  }, [linked]);
   const [ask, setAsk] = useState<null | "create" | "join" | "bots" | "learn">(null);
   // LEARN BY PLAYING (2026-10-09): offered once to a first-time visitor — skippable
   // (read only once hydrated: the server can't see this phone's storage)
@@ -173,6 +185,7 @@ function Entry() {
       </div>
 
       <div className="relative z-10 -mt-[22%] flex w-full flex-col gap-3">
+        {deadLink && <p role="status" className="rounded-xl bg-night/80 p-3 text-center text-[14px] text-moon">{deadLink}</p>}
         {minor && <p className="rounded-xl bg-night/80 p-3 text-center text-[14px] text-moon">Under 18: you play with bots. Tables with other people open at 18.</p>}
         {!minor && <button type="button" disabled={busy || (!!invited && !codeOk)} onClick={() => choose(invited ? "join" : "create")}
           className="btn-gold flex min-h-14 w-full items-center justify-center whitespace-nowrap rounded-full px-6 text-[18px] font-semibold">

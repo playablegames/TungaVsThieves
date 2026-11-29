@@ -396,7 +396,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         <FilmLayer view={view} />
         <ShotSheet view={view} film={filmOn} />
         {/* your private result (Kundli, Talashi, Hera Pheri, Teer Kaman, Bhukamp), after its film — owner 2026-11-22 */}
-        <SecretLayer view={view} />
+        <SecretLayer view={view} hold={rolesOpen} />
         {settings && <SettingsSheet onClose={() => setSettings(false)} />}
 
       </div>
