@@ -77,8 +77,24 @@ export async function accessToken(): Promise<string | null> {
 export const signInWithGoogle = () =>
   realtime?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/?points=1` } });
 export const signOut = () => realtime?.auth.signOut();
-export type Points = { signedIn: true; email: string; points: number; goal: number; won: boolean; ended: boolean }
+export type Offer = { product_id: number; name: string; price: number };
+export type Points = { signedIn: true; email: string; points: number; goal: number; won: boolean; ended: boolean;
+    pending: { id: number; order: number } | null; offer: Offer }
   | { signedIn: false; ended: boolean };
+/** signed-in POST to a Play to Pay route; throws the server's message */
+async function pointsPost<T>(path: string, body: unknown): Promise<T> {
+  const t = await accessToken();
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}) }, body: JSON.stringify(body) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((json as { error?: string }).error ?? `Error ${res.status}`);
+  return json as T;
+}
+export const claimBox = (a: { phone: string; name: string; address: string; pin: string }) => pointsPost<{ order: number }>("/api/points/redeem", a);
+export const answerOffer = (choice: "tunga" | "none") => pointsPost<{ ok: true }>("/api/points/offer", { choice });
+export async function lookupPin(pin: string): Promise<{ city: string; state: string }> {
+  const res = await fetch(`/api/points/pin?pin=${encodeURIComponent(pin)}`);
+  return res.ok ? ((await res.json()) as { city: string; state: string }) : { city: "", state: "" };
+}
 export async function fetchPoints(): Promise<Points> {
   const t = await accessToken();
   const res = await fetch("/api/points", t ? { headers: { Authorization: `Bearer ${t}` }, cache: "no-store" } : { cache: "no-store" });
