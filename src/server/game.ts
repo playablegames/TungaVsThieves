@@ -297,6 +297,7 @@ export async function startGame(code: string, token: string | null) {
     if (row.status !== "lobby") throw new HttpError(409, "Already started");
     if (row.lobby.length < MIN_PLAYERS) throw new HttpError(409, `Tunga needs at least ${MIN_PLAYERS} players`);
     shuffleSeats(row.lobby);
+    row.startedAt = Date.now();
     return deal(row);
   });
 }
@@ -366,6 +367,7 @@ export async function act(code: string, token: string | null, body: unknown) {
     // talk never touches the clock or the stand-in; a real move means the player is here
     if (m.kind === "say") { row.state = s; return settleTalk(row, s, from); }
     p.strikes = 0;
+    p.moves = (p.moves ?? 0) + 1;
     if (p.away) { p.away = false; push(s, "back", `${p.name} is back.`, { seat: at }); }
     return settle(row, s, from);
   });
@@ -409,6 +411,7 @@ export async function tick(code: string) {
     for (const x of humans) {
       const p = r.lobby[x];
       p.strikes = (p.strikes ?? 0) + 1;
+      p.missed = (p.missed ?? 0) + 1;
       if (p.strikes >= AWAY_AFTER && !p.away && s.phase.kind !== "over") {
         p.away = true;
         push(s, "away", `${p.name} has gone quiet — the game plays safe for them until they're back.`, { seat: x });

@@ -35,36 +35,45 @@ const STATES: Record<string, string> = {
   Lakshadweep: "LD", Puducherry: "PY",
 };
 
-export async function createGiftOrder(a: Address, email: string, redemptionId: number, giftProductId: number): Promise<Order> {
+export async function createGiftOrder(a: Address, email: string, redemptionId: number, giftProductId: number, held: string[] = []): Promise<Order> {
   const [first, ...rest] = a.name.trim().split(/\s+/);
   const addr = {
     first_name: first, last_name: rest.join(" "), address_1: a.address, city: a.city, state: STATES[a.state] ?? a.state,
     postcode: a.pin, country: "IN", phone: a.phone,
   };
-  return woo<Order>("/orders", "POST", {
+  const order = await woo<Order>("/orders", "POST", {
     status: "on-hold",
     payment_method: "", payment_method_title: "Play to Pay (free)",
     set_paid: false,
     billing: { ...addr, email }, shipping: addr,
     line_items: [{ product_id: giftProductId, quantity: 1, subtotal: "0", total: "0" }],
     customer_note: "Play to Pay: free Bale box (won online).",
-    meta_data: [{ key: "_pp_redemption_id", value: String(redemptionId) }, { key: "_pp_source", value: "play_to_pay" }],
+    meta_data: [{ key: "_pp_redemption_id", value: String(redemptionId) }, { key: "_pp_source", value: "play_to_pay" },
+      ...(held.length ? [{ key: "_pp_held", value: held.join("; ") }] : [])],
   });
+  if (held.length) {
+    // a private note on the order: why it waits, and how to let it go
+    await woo(`/orders/${order.id}/notes`, "POST", {
+      note: `HELD by the Play to Pay fraud checks: ${held.join("; ")}. To approve, set this order to Processing; to refuse, Cancelled.`,
+    }).catch((e) => console.error("held note", order.id, e));
+  }
+  return order;
 }
 
-/** the thank-you offer: + Tunga in the same parcel as cash on delivery, then the order ships */
-export async function addOfferAndRelease(orderId: number, productId: number, price: number): Promise<Order> {
+/** the thank-you offer: + Tunga in the same parcel as cash on delivery, then the order ships (a held order stays
+ *  on-hold for the owner's OK) */
+export async function addOfferAndRelease(orderId: number, productId: number, price: number, hold = false): Promise<Order> {
   return woo<Order>(`/orders/${orderId}`, "PUT", {
     line_items: [{ product_id: productId, quantity: 1, subtotal: String(price), total: String(price) }],
     payment_method: "cod", payment_method_title: "Cash on delivery",
-    status: "processing",
+    status: hold ? "on-hold" : "processing",
     meta_data: [{ key: "_pp_offer", value: "tunga" }],
   });
 }
 
-/** no add-on: the free Bale ships alone */
-export async function release(orderId: number, why: "none" | "timeout"): Promise<Order> {
-  return woo<Order>(`/orders/${orderId}`, "PUT", { status: "processing", meta_data: [{ key: "_pp_offer", value: why }] });
+/** no add-on: the free Bale ships alone (a held order stays on-hold for the owner's OK) */
+export async function release(orderId: number, why: "none" | "timeout", hold = false): Promise<Order> {
+  return woo<Order>(`/orders/${orderId}`, "PUT", { ...(hold ? {} : { status: "processing" }), meta_data: [{ key: "_pp_offer", value: why }] });
 }
 
 /** PIN -> city + state (India Post open API; the website checkout uses the same) */

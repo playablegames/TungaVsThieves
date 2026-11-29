@@ -23,10 +23,14 @@ export interface GameRow {
     /** (designer 2026-10-14) the host muted this player's voice: mic held shut (messages stay open) */
     muted?: boolean;
     /** PLAY TO PAY (2026-11-29): the signed-in Google account in this seat (server-verified), if any */
-    uid?: string }[];
+    uid?: string;
+    /** PLAY TO PAY anti-fraud (2026-11-29): moves this seat made itself, and timers it let run out */
+    moves?: number; missed?: number }[];
   state: State | null;
   /** PLAY AGAIN: the table this group moved on to */
   next?: string | null;
+  /** when the cards were dealt (ms): how long the game really took (Play to Pay counts only real games) */
+  startedAt?: number;
   /** (owner 2026-11-23 lobby safety) names the host removed from this table: they can't sit down again under that name */
   removed?: string[];
   deadline: number | null;
@@ -81,12 +85,13 @@ function supabaseStore(sb: SupabaseClient): Store {
     hostToken: d.host_token as string, lobby: d.lobby as GameRow["lobby"], state: d.state as State | null,
     deadline: d.deadline as number | null, timers: { turn: Number((d.timers as Timers | null)?.turn) || 20 },
     next: (d.timers as { next?: string } | null)?.next ?? null, createdAt: d.created_at as string,
+    startedAt: (d.timers as { startedAt?: number } | null)?.startedAt,
     removed: (d.timers as { removed?: string[] } | null)?.removed ?? [],
   });
   const fromRow = (r: GameRow) => ({
     code: r.code, version: r.version, status: r.status, host_token: r.hostToken, lobby: r.lobby,
     // PLAY AGAIN's new code rides in the timers column (no table change needed)
-    state: r.state, deadline: r.deadline, timers: { ...r.timers, ...(r.next ? { next: r.next } : {}), ...(r.removed?.length ? { removed: r.removed } : {}) },
+    state: r.state, deadline: r.deadline, timers: { ...r.timers, ...(r.next ? { next: r.next } : {}), ...(r.removed?.length ? { removed: r.removed } : {}), ...(r.startedAt ? { startedAt: r.startedAt } : {}) },
   });
   return {
     async get(code) {
