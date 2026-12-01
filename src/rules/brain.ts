@@ -347,7 +347,12 @@ export class Brain {
           if (d.ask && d.to === this.seat && typeof actor === "number") this.askedBy[actor] = d.ask as Card;
           if (actor === this.seat && d.ask) this.played.add(`ask:${this.atRound}`);
           // a TOLD secret (a role, a Kundli seen): mine already sent, or one to me — heard like talk, from someone who chose me
-          if (d.talk && actor === this.seat) { this.played.add(`tell:${d.to}:${tellKey(d.talk as Talk)}`); if ((d.talk as Talk).t === "claim") this.played.add(`tell:${d.to}:fake`); }
+          if (d.talk && actor === this.seat) {
+            this.played.add(`tell:${d.to}:${tellKey(d.talk as Talk)}`); if ((d.talk as Talk).t === "claim") this.played.add(`tell:${d.to}:fake`);
+            // (2026-12-01 fix) a question I WHISPERED counts as asked, same as out loud — before, a rebuilt bot asked it again every move
+            const k = d.talk as Talk;
+            if (k.t === "ask") { this.played.add(`asked:${k.what}:${k.target}`); this.played.add(`askq:${this.atRound}`); }
+          }
           else if (d.talk && d.to === this.seat && typeof actor === "number") {
             const k = d.talk as Talk;
             this.hearingPrivate = true;
@@ -475,6 +480,15 @@ export class Brain {
     const catches = this.roll(`lie:${n}`) < this.rate("lieCatch"); // [72] a provable lie is caught only so often
     switch (k.t) {
       case "claim": {
+        // (2026-12-01 fix, owner game YMH7X) someone claims MY role: I always know that is a lie — no roll to notice it
+        if (from !== this.seat && k.role === this.known[this.seat] && sideOf(k.role) === "V" && !this.liars.has(from)) {
+          this.liars.add(from); this.weigh("big", (h) => (this.isT(h, from) ? 1 : 0.1));
+          // and a villager SAYS so out loud, once: "I am the Kisaan — Raju is lying" (a real player never sits on this)
+          if (this.side(s) === "V" && s.players[this.seat].alive && !this.played.has(`callout:${from}`)) {
+            this.played.add(`callout:${from}`); this.played.add("claim");
+            this.out.push({ t: "claim", role: k.role });
+          }
+        }
         if (catches) {
           if (this.claims[from] && this.claims[from] !== k.role) lieCaught();                         // [126] two stories
           if (!s.rolesInPlay.includes(k.role)) lieCaught();                                         // [1.4c] not in play
@@ -617,6 +631,12 @@ export class Brain {
     const me = this.me(s);
     if (!me.alive) return;
     const once = (key: string, t: Talk) => { if (this.played.has(key)) return false; this.played.add(key); this.out.push(t); return true; };
+    // (2026-12-01) the second half of a call-out: someone claimed MY role, I said mine, now I name them — until I have
+    for (const x of this.liars) {
+      if (!this.played.has(`callout:${x}`) || !s.players[x]?.alive) continue;
+      const named = s.events.some((e) => { const d = e.data as { seat?: number; talk?: Talk } | undefined; return e.type === "say" && d?.seat === this.seat && d.talk?.t === "accuse" && d.talk.target === x; });
+      if (!named) this.out.push({ t: "accuse", target: x });
+    }
     // I know where my Stone went
     for (const [k, st] of Object.entries(this.stoneWent)) {
       const x = Number(k);
@@ -1197,6 +1217,10 @@ export function talkPriority(s: State, seat: number, t: Talk): number {
       return e.type === "say" && d?.talk?.t === "accuse" && d.talk.target === seat && d.seat === t.target;
     });
     if (back) return 2;
+    // (2026-12-01) "Raju is lying — I am the Kisaan": naming someone who claimed the role I claimed goes first
+    const claimOf = (x: number) => { for (let i = s.events.length - 1; i >= 0; i--) { const d = s.events[i].data as { seat?: number; talk?: Talk } | undefined; if (s.events[i].type === "say" && d?.seat === x && d.talk?.t === "claim") return d.talk.role; } return undefined; };
+    const mine = claimOf(seat);
+    if (mine && claimOf(t.target) === mine) return 3;
   }
   return 1;
 }
