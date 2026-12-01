@@ -16,20 +16,20 @@ const field = "min-h-14 w-full rounded-xl border-[1.5px] border-card-ink/30 bg-w
 const title = "font-[family-name:var(--font-engraved)] text-[24px] font-bold uppercase leading-tight tracking-wide";
 const gold = "btn-gold flex min-h-14 w-full items-center justify-center gap-3 whitespace-nowrap rounded-full text-[17px] font-semibold";
 
-export function PlayToPayLine({ startOpen = false }: { startOpen?: boolean }) {
+export function PlayToPayLine({ startOpen = false, hideLine = false }: { startOpen?: boolean; hideLine?: boolean }) {
   const p = usePoints();
   const [open, setOpen] = useState(startOpen);
-  if (!p) return <div className="min-h-11" aria-hidden />; // keep the layout still while it loads
+  if (!p) return hideLine ? null : <div className="min-h-11" aria-hidden />; // keep the layout still while it loads
   // the test is over (date or boxes): nothing to offer someone who isn't playing for points yet
   if (!p.signedIn && p.ended) return null;
   const label = !p.signedIn ? "Win a free Bale box" : p.won ? "Your free Bale box" : `${Math.min(p.points, p.goal)} / ${p.goal} points`;
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}
+      {!hideLine && <button type="button" onClick={() => setOpen(true)}
         className="box-focus flex min-h-11 w-full items-center justify-center gap-2 rounded-lg text-[15px] font-semibold text-boxgold">
         <span aria-hidden>◆</span>{label}<span aria-hidden className="text-boxgold/70">›</span>
-      </button>
+      </button>}
       {open && <Sheet p={p} onClose={() => setOpen(false)} />}
     </>
   );

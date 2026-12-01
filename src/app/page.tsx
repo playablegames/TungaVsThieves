@@ -200,8 +200,9 @@ function Entry() {
           className="btn-line flex min-h-[52px] w-full items-center justify-center whitespace-nowrap rounded-full px-6 text-[16px] font-semibold">
           How to play
         </button>
-        {/* PLAY TO PAY (owner 2026-11-29): under-18s only play with bots, so they never see it */}
-        {!minor && !invited && <PlayToPayLine startOpen={pointsBack} />}
+        {/* PLAY TO PAY: the "Win a free Bale box" line is OFF the menu (owner 2026-12-01: "not a great hook, especially not
+            in the menu screen"). The sheet still opens when someone comes back from Google sign-in. */}
+        {!minor && !invited && pointsBack && <PlayToPayLine startOpen hideLine />}
 
         {!invited && !minor && (
           <div className="mt-2 flex items-center gap-2">
