@@ -19,11 +19,21 @@ export const loadToken = (code: string) =>
 async function call<T>(path: string, init: RequestInit & { token?: string | null; signedIn?: boolean } = {}): Promise<T> {
   // PLAY TO PAY: create/join carry the Google sign-in (if any) so the server can tie the seat to the account
   const bearer = init.signedIn ? await accessToken() : null;
-  const res = await fetch(path, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...(init.token ? { "x-player-token": init.token } : {}), ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
-    cache: "no-store",
-  });
+  // (2026-12-01 owner: "the game is hanging") a request on a bad phone network can hang forever and freeze the table
+  // behind it: every call gives up after 10 s, so the next poll tries again
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 10_000);
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...init,
+      signal: stop.signal,
+      headers: { "Content-Type": "application/json", ...(init.token ? { "x-player-token": init.token } : {}), ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
+      cache: "no-store",
+    });
+  } catch (e) {
+    throw new Error((e as Error).name === "AbortError" ? "Slow network — trying again" : "No connection — trying again");
+  } finally { clearTimeout(timer); }
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((json as { error?: string }).error ?? `Error ${res.status}`);
   return json as T;
@@ -71,8 +81,9 @@ export const realtime = SB_URL && SB_ANON ? createClient(SB_URL, SB_ANON) : null
 /** the signed-in player's Supabase access token, or null for a guest */
 export async function accessToken(): Promise<string | null> {
   if (!realtime) return null;
-  const { data } = await realtime.auth.getSession();
-  return data.session?.access_token ?? null;
+  // (2026-12-01) the sign-in check may refresh a token over the network: never let it hold up a game for more than 3 s
+  const r = await Promise.race([realtime.auth.getSession().catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), 3000))]);
+  return r?.data.session?.access_token ?? null;
 }
 export const signInWithGoogle = () =>
   realtime?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/?points=1` } });
@@ -126,11 +137,13 @@ export function useGame(code: string) {
   const [error, setError] = useState<string | null>(null);
   const lastMsg = useRef(0);
   const skew = useRef(0);
-  const busy = useRef(false);
+  /** when the running refresh started (0 = none): a stuck one is ignored after 12 s instead of blocking every update */
+  const busy = useRef(0);
 
   const refresh = useCallback(async () => {
-    if (!token || busy.current) return;
-    busy.current = true;
+    if (!token || (busy.current && Date.now() - busy.current < 12_000)) return;
+    const mine = Date.now();
+    busy.current = mine;
     try {
       const s = await api.state(code, token, lastMsg.current);
       skew.current = s.serverNow - Date.now();
@@ -138,12 +151,13 @@ export function useGame(code: string) {
         lastMsg.current = Math.max(lastMsg.current, ...s.messages.map((m) => m.id));
         setMessages((old) => [...old, ...s.messages].slice(-300));
       }
-      setState((old) => (old && old.version === s.version && !s.messages.length ? old : s));
+      // a late answer from a stuck request must never roll the table back
+      setState((old) => (old && (old.version > s.version || (old.version === s.version && !s.messages.length)) ? old : s));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      busy.current = false;
+      if (busy.current === mine) busy.current = 0;
     }
   }, [code, token]);
 
