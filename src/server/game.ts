@@ -376,7 +376,10 @@ export async function act(code: string, token: string | null, body: unknown) {
 /** a line of talk: bots may answer it, but the clock keeps running as it was */
 function settleTalk(row: GameRow, s: State, from: number): GameRow {
   const bots = new BotTable(botSeats(row), from, s);
-  row.state = bots.flush(bots.talk(s));
+  s = bots.talk(s);
+  // (owner 2026-12-01) words said during a vote can change the bots' votes: they listen, then may move their vote
+  if (s.phase.kind === "vote") s = bots.revote(s);
+  row.state = bots.flush(s);
   return row;
 }
 

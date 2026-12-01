@@ -1063,6 +1063,16 @@ export function reconsider(b: Brain, s: State): Move | null {
   const friendOf = (x: number) => x === b.seat || (b.known[x] !== undefined && sideOf(b.known[x]) === side);
   const vote = (x: number | null): Move | null => (mine.for === x ? null : { kind: "vote", for: x, extra: mine.extra });
   const key = `${ph.opened}`, { dissent } = liveCount(b, s);
+  // (owner 2026-12-01: "why didn't I have an option to say anything") LISTEN: something was said out loud after my vote —
+  // a villager thinks again with what it now believes, and moves its vote if its best suspect changed
+  if (side === "V") {
+    let myLast = -1; for (let i = s.events.length - 1; i >= 0; i--) { const e = s.events[i]; if (e.type === "ballot" && (e.data as { seat?: number }).seat === b.seat) { myLast = i; break; } }
+    const heard = s.events.slice(myLast + 1).some((e) => e.type === "say" && (e.data as { seat?: number }).seat !== b.seat);
+    if (heard) {
+      const again = chooseVote(b, s, ph.final, { rng: (Math.imul(ph.opened + 1, 2654435761) ^ (b.seat * 40503) ^ s.events.length) >>> 0 });
+      if (again.kind === "vote" && again.for !== null && again.for !== mine.for && !friendOf(again.for)) return vote(again.for);
+    }
+  }
   const allIn = living(s).every((q) => ballots[q.seat] !== undefined);
   // [92] a skilled thief that waited joins the pile-on in the middle, once it has started
   if (side === "T" && mine.for === null && L !== b.seat && !friendOf(L) && top >= 1 && b.roll(`mid:${key}`) < b.rate("middle")) return vote(L);
