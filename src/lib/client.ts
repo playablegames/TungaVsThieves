@@ -85,8 +85,9 @@ export async function accessToken(): Promise<string | null> {
   const r = await Promise.race([realtime.auth.getSession().catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), 3000))]);
   return r?.data.session?.access_token ?? null;
 }
-export const signInWithGoogle = () =>
-  realtime?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/?points=1` } });
+/** `back`: where Google returns to (default: the points sheet). SIGN-IN REQUIRED (owner 2026-12-01) returns to "/?go=bots" etc. */
+export const signInWithGoogle = (back = "/?points=1") =>
+  realtime?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}${back}` } });
 export const signOut = () => realtime?.auth.signOut();
 export type Offer = { product_id: number; name: string; price: number };
 export type Points = { signedIn: true; email: string; points: number; goal: number; won: boolean; ended: boolean;

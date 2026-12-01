@@ -13,7 +13,7 @@ export const COMPANY = {
 };
 
 /** bump when the Terms of use or Privacy change in a way players must agree to again */
-export const TERMS_VERSION = 2; // 2 = Play to Pay: free Bale box, optional Google sign-in (2026-11-29)
-export const UPDATED = "29 November 2026";
+export const TERMS_VERSION = 3; // 2 = Play to Pay (2026-11-29); 3 = Google sign-in needed to play, 18+ (2026-12-01)
+export const UPDATED = "1 December 2026";
 /** India's data law (DPDP Act 2023) treats anyone under 18 as a child */
 export const ADULT_AGE = 18;

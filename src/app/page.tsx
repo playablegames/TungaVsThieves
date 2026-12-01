@@ -6,7 +6,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { startHomeMusicOnFirstTap, stopHomeMusic } from "@/lib/music";
 import { useRouter, useSearchParams } from "next/navigation";
-import { api, saveToken, useHydrated } from "@/lib/client";
+import { accessToken, api, saveToken, signInWithGoogle, useHydrated } from "@/lib/client";
 import { HowToPlay } from "@/components/HowToPlay";
 import { MotionSettings } from "@/components/MotionSettings";
 import { AgeGate } from "@/components/AgeGate";
@@ -105,7 +105,20 @@ function Entry() {
   // THE DOOR (2026-11-17): the first Play tap asks age + Terms of use once; under 18 plays with bots only
   const [gateFor, setGateFor] = useState<null | "create" | "join" | "bots" | "learn">(null);
   const minor = hydrated && isMinor();
-  function choose(kind: "create" | "join" | "bots" | "learn") {
+  // SIGN-IN REQUIRED (owner 2026-12-01: "sign in mandatory"): an adult signs in with Google before the first table.
+  // Under 18 never signs in (bots only, nothing personal kept about a child: DPDP Act). Google sends you back to
+  // "/?go=<what you tapped>" and the game carries on from there.
+  const [signFor, setSignFor] = useState<null | "create" | "join" | "bots" | "learn">(null);
+  const goBack = params.get("go") as null | "create" | "join" | "bots" | "learn";
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!hydrated || !goBack || resumed.current) return;
+    resumed.current = true;
+    router.replace(invited ? `/?code=${invited}` : "/");
+    void choose(goBack);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, goBack]);
+  async function choose(kind: "create" | "join" | "bots" | "learn") {
     setError(null);
     if (!readGate()) { setGateFor(kind); return; }
     if (isMinor()) {
@@ -113,6 +126,7 @@ function Entry() {
       const nick = NICKNAMES.includes(savedName()) ? savedName() : NICKNAMES[0];
       setName(nick); setAsk(kind); return;
     }
+    if (!(await accessToken())) { setSignFor(kind); return; }
     // (owner 2026-11-23: "why are there 2 steps, play with bots must open the lobby") a known name goes straight to the
     // table's lobby, where bots are added and the game started
     // (2026-11-24) ...unless this phone has not yet been offered the phone + email boxes: then the sheet shows once
@@ -232,7 +246,23 @@ function Entry() {
           </div>
         </div>
       )}
-      {gateFor && <AgeGate onClose={() => setGateFor(null)} onDone={() => { const k = gateFor; setGateFor(null); choose(k); }} />}
+      {gateFor && <AgeGate onClose={() => setGateFor(null)} onDone={() => { const k = gateFor; setGateFor(null); void choose(k); }} />}
+      {signFor && (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-night-deep/70" onClick={() => !busy && setSignFor(null)}>
+          <div role="dialog" aria-labelledby="sign-title" onClick={(e) => e.stopPropagation()}
+            className="sheet-up flex w-full max-w-md flex-col gap-4 rounded-t-3xl bg-stock px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-6 text-card-ink shadow-[0_-12px_40px_rgba(0,0,0,.6)]">
+            <span aria-hidden className="mx-auto -mt-2 h-1 w-10 rounded-full bg-card-ink/20" />
+            <h2 id="sign-title" className="font-display text-center text-[22px] font-black">Sign in to play</h2>
+            <p className="text-center text-[15px] leading-snug">One tap with Google. We keep only your email — never your contacts or anything else.</p>
+            <button type="button" disabled={busy}
+              onClick={() => { setBusy(true); const back = `/?go=${signFor}${signFor === "join" && code.trim() ? `&code=${code.trim().toUpperCase()}` : ""}`; void signInWithGoogle(back)?.catch(() => setBusy(false)); }}
+              className="btn-gold flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full text-[17px] font-semibold disabled:opacity-60">
+              {busy ? "Opening Google…" : "Continue with Google"}
+            </button>
+            <button type="button" onClick={() => setSignFor(null)} className="min-h-11 text-[14px] underline underline-offset-4">Not now</button>
+          </div>
+        </div>
+      )}
       {rules && <HowToPlay onClose={() => setRules(false)} onLearn={() => { setRules(false); choose("learn"); }} />}
 
       {ask && (

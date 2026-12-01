@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Privacy — Tunga vs Thieves" };
 
 /** what · where it goes · note */
 const ROWS: [string, string, string][] = [
-  ["Your Google account, only if you sign in to collect points", "Your email and Google ID, kept by us with your points.", "Used only to count your points and to stop one person using many accounts."],
+  ["Your Google account (18 and over: signing in is needed to play)", "Your email and Google ID, kept by us with your points.", "Used only to know it is you, to count your points and to stop one person using many accounts. Never asked from players under 18."],
   ["Your points", "Each win that earned points, and the box you claimed.", "Deleted 1 year after the offer ends."],
   ["Your delivery details, only if you claim a box", "Name, phone and address go into our shop's order system to deliver it.", "Kept with our sales records for as long as tax law requires."],
   ["The name you type", "Shown to your table and kept with the game.", "No account needed to play."],
@@ -24,7 +24,7 @@ const ROWS: [string, string, string][] = [
 
 export default function Privacy() {
   return (
-    <LegalPage title="Privacy" lead="No ads, no tracking. Signing in is optional. Here is everything the game keeps.">
+    <LegalPage title="Privacy" lead="No ads, no tracking. Here is everything the game keeps.">
       <Part title="Who is responsible">
         <p>{COMPANY.name}, {COMPANY.address.slice(0, 2).join(", ")}. To reach us, see <A href="/contact">Contact and complaints</A>.</p>
       </Part>
