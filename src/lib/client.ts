@@ -226,8 +226,8 @@ export function useGame(code: string) {
   }, [code, token, refresh]);
 
   const say = useCallback(async (text: string) => {
-    if (!token) return;
-    try { await api.chat(code, token, text); await refresh(); } catch (e) { setError((e as Error).message); }
+    if (!token) return false;
+    try { await api.chat(code, token, text); await refresh(); return true; } catch (e) { setError((e as Error).message); return false; }
   }, [code, token, refresh]);
 
   const whisper = useCallback(async (to: number, text: string) => {

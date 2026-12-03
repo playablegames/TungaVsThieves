@@ -144,7 +144,9 @@ export class Brain {
   /** whose turn it is, did they play, and how often each player has passed without playing (the Stone tell) */
   turnOf = -1; turnPlayed = false; quiet: Record<number, number> = {};
   /** questions put to ME (owner 2026-11-22): who asked, what, and whether by whisper — I choose whether and how to answer */
-  askedMe: { from: number; what: "role" | "stone"; priv: boolean }[] = [];
+  askedMe: { from: number; what: "role" | "stone"; priv: boolean; n?: number }[] = [];
+  /** (2026-12-03) the log number of my last role / Stone answer — rebuilt from the log, so a re-made bot never repeats */
+  answeredAt: Record<string, number> = {};
   private hearingPrivate = false;
   /** secrets I want to tell this call, each to ONE player I trust (a whisper) */
   tells: { to: number; talk: Talk }[] = [];
@@ -348,6 +350,7 @@ export class Brain {
           if (actor === this.seat && d.ask) this.played.add(`ask:${this.atRound}`);
           // a TOLD secret (a role, a Kundli seen): mine already sent, or one to me — heard like talk, from someone who chose me
           if (d.talk && actor === this.seat) {
+            this.noteAnswer(d.talk as Talk, e.n);
             this.played.add(`tell:${d.to}:${tellKey(d.talk as Talk)}`); if ((d.talk as Talk).t === "claim") this.played.add(`tell:${d.to}:fake`);
             // (2026-12-01 fix) a question I WHISPERED counts as asked, same as out loud — before, a rebuilt bot asked it again every move
             const k = d.talk as Talk;
@@ -464,7 +467,7 @@ export class Brain {
         case "say": {
           // (owner 2026-11-22, game KU7KB: "I am Baba" x12) the server rebuilds a bot every call, so what I already
           // said comes back from the log — each "say once" line stays once
-          if (actor === this.seat) { this.markSaid(d.talk as Talk); break; }
+          if (actor === this.seat) { this.markSaid(d.talk as Talk); this.noteAnswer(d.talk as Talk, e.n); break; }
           if (actor === undefined) break;
           const k = d.talk as Talk;
           this.said[actor] = (this.said[actor] ?? 0) + 1;
@@ -567,7 +570,15 @@ export class Brain {
         break;
       }
       case "stone": if (target !== undefined) this.stone[target] = k.has ? Math.max(this.stone[target] ?? 0, k.which ? 0.7 : 0.5) : (this.stone[target] ?? 0) * 0.5; break;
-      case "ask": if (k.target === this.seat && s.players[this.seat].alive) this.askedMe.push({ from, what: k.what, priv: this.hearingPrivate }); break;
+      case "ask": if (k.target === this.seat && s.players[this.seat].alive) this.askedMe.push({ from, what: k.what, priv: this.hearingPrivate, n }); break;
+      case "retract": {
+        // (2026-12-03) a tag taken back: their pointing at that player no longer counts (what was already weighed stays —
+        // people don't unhear things either); a Stone word taken back: less sure that player holds one
+        if (target === undefined) break;
+        if (k.what === "stone") { this.stone[target] = (this.stone[target] ?? 0) * 0.5; break; }
+        if (this.accusedBy[from]?.delete(target)) this.pointed[target] = Math.max(0, (this.pointed[target] ?? 0) - 1);
+        break;
+      }
       case "react": {
         // [84] a cheer right after a player went out: the cheerer is likely on the other side from the out player
         const lo = this.lastOut;
@@ -594,6 +605,11 @@ export class Brain {
     if (theirs === "T") { this.out.push({ t: "vouch", target: t }); return; } // cover a partner: "with the village"
     if (theirs === "V") this.out.push({ t: "saw_role", target: t, role: THIEF_ROLES.find((x) => s.rolesInPlay.includes(x)) ?? "Chor" }); // frame
     else this.out.push({ t: "vouch", target: t }); // cover a partner it just found
+  }
+
+  private noteAnswer(k: Talk, n: number) {
+    if (k.t === "claim" || (k.t === "vouch" && k.target === this.seat)) this.answeredAt.role = n;
+    if (k.t === "stone" && k.target === this.seat) this.answeredAt.stone = n;
   }
 
   private markSaid(k: Talk) {
@@ -737,7 +753,14 @@ export class Brain {
     for (const q of this.askedMe.splice(0)) {
       // one role claim and one Stone word per game (kept from the log, so a rebuilt server bot stays consistent)
       const key = q.what === "role" ? "claim" : "stone";
-      if (this.played.has(key)) continue;
+      if (this.played.has(key)) {
+        // (owner 2026-12-03) asked again: say the same again, once per asker per round — silence read as a dead bot
+        // only a question newer than my last answer of that kind (worked out from the log: no repeats after a rebuild)
+        if (q.n === undefined || q.n <= (this.answeredAt[key === "claim" ? "role" : "stone"] ?? -1) || !s.players[q.from]?.alive) continue;
+        const line: Talk = q.what === "role" ? (this.myClaim ? { t: "claim", role: this.myClaim } : this.selfLine(s)) : stoneLine();
+        if (q.priv) this.tells.push({ to: q.from, talk: line }); else this.out.push(line);
+        continue;
+      }
       const willing = mine === "T" ? 0.85 : q.priv ? 0.9 : 0.45 + 0.5 * Math.max(press, 0.5 * chatty);
       if (next(r) > willing) { this.played.add(key); continue; }
       const line = q.what === "role" ? roleLine() : stoneLine();

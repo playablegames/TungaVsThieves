@@ -183,6 +183,9 @@ export const SECTIONS: Section[] = [
       { say: "I'm Baba", asked: { from: RIYA, what: "role" }, hear: ["claim Baba"] },
       { say: "villager", asked: { from: RIYA, what: "role" }, hear: ["vouch Me"] },
       { say: "why do you ask? you're the thief", asked: { from: RIYA, what: "role" }, hear: ["accuse Riya"] },
+      { say: "good game everyone", asked: { from: RIYA, what: "role" }, hear: [] },
+      { say: "good luck", asked: { from: RIYA, what: "stone" }, hear: [] },
+      { say: "villager hu", asked: { from: RIYA, what: "role" }, hear: ["vouch Me"] },
     ],
   },
   {

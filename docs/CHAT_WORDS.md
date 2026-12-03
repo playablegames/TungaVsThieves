@@ -3,7 +3,7 @@
 Printed from `src/rules/words.cases.ts` by `npx tsx scripts/chat-words-doc.mts`. Every line below is a test (`src/rules/words.test.ts`).
 People always read the exact words. Bots read the meaning on the right. "—" = bots hear nothing (people still read it).
 The table in every example: You, Riya, Dev, Asha, Kiran, Om.
-272 lines, English and Hinglish.
+275 lines, English and Hinglish.
 
 
 ## Claim your own role (§0, §1)
@@ -168,6 +168,9 @@ The table in every example: You, Riya, Dev, Asha, Kiran, Om.
 | I'm Baba | after Riya asked your role | I am Baba |
 | villager | after Riya asked your role | I am with the village |
 | why do you ask? you're the thief | after Riya asked your role | Riya is a thief |
+| good game everyone | after Riya asked your role | — |
+| good luck | after Riya asked your stone | — |
+| villager hu | after Riya asked your role | I am with the village |
 
 ## Kundli reports: what someone's role is (§4, §6)
 

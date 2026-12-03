@@ -59,7 +59,7 @@ const RING = 2 * Math.PI * 19;
 /** when this phone first saw each talk line (by event n + text): its bubble shows for 7 s from then */
 const HEARD = new Map<string, number>();
 
-export function Table({ view, deadline, now, total = 20, onMove, initialOpen = null, voice = null, bots = [], onWhisper, onTell, initialBox = null }: {
+export function Table({ view, deadline, now, total = 20, onMove, initialOpen = null, voice = null, bots = [], onWhisper, onTell, onChat, initialBox = null }: {
   view: TableView; deadline: number | null; now: () => number; total?: number; onMove: (m: Move) => void;
   /** the bots' seats (they get tags, not chat) */
   bots?: number[];
@@ -67,6 +67,8 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   initialBox?: number | null;
   /** send a private chat line to one player (owner 2026-11-22) */
   onWhisper?: (to: number, text: string) => Promise<boolean>;
+  /** (2026-12-03) a line to the whole table — tap your own seat */
+  onChat?: (text: string) => Promise<boolean>;
   /** (2026-11-23) a ready-made whisper (a role, your Stones) to the player beside you — bots read these */
   onTell?: (to: number, talk: Talk) => Promise<boolean>;
   /** table voice (TableScreen owns the call): the mic button + who is talking */
@@ -106,6 +108,8 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   // TAP A PLAYER (owner 2026-11-22): the box (Chat + tags), the chat itself, what you have read
   const [box, setBox] = useState<number | null>(initialBox);
   const [chatWith, setChatWith] = useState<number | null>(null);
+  // (owner 2026-12-03) "send to all or send privately": tapping a player = privately to them; your own seat = to all
+  const [priv, setPriv] = useState(false);
   // (owner 2026-11-23) answering a question put to you, or whispering a fact to the bot beside you
   const [skipped, setSkipped] = useState<number[]>([]);
   const lastN = view.events.at(-1)?.n ?? 0;
@@ -219,7 +223,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
     if (e.type === "whisper" && d.to === you && typeof d.seat === "number" && d.seat !== chatWith && e.n > (readTo[d.seat] ?? openedAt))
       unread[d.seat] = (unread[d.seat] ?? 0) + 1;
   }
-  const openChat = (s: number | null) => { if (chatWith !== null) setReadTo((r) => ({ ...r, [chatWith]: lastN })); if (s !== null) setReadTo((r) => ({ ...r, [s]: lastN })); setChatWith(s); };
+  const openChat = (s: number | null) => { if (chatWith !== null) setReadTo((r) => ({ ...r, [chatWith]: lastN })); if (s !== null) setReadTo((r) => ({ ...r, [s]: lastN })); setChatWith(s); setPriv(s !== null && s !== you); };
   // PUBLIC TAGS (owner 2026-11-22: "tags are public"): a tag is said out loud about that player; tap again = take it back
   const said = publicTags(view.events);
   const mine = (seat: number) => (Object.entries(said[seat] ?? {}) as [Claim, number[]][]).filter(([, who]) => who.includes(you)).map(([c]) => c);
@@ -287,7 +291,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
 
         <Centre view={view} onRoles={() => { play("tap"); setRolesOpen(true); }} />
         <Seats players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} saying={saying} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} says={said}
-          onSeat={!open && !voting && !giving && up.length === 0 ? (s) => { play("tap"); if (s !== you && me?.alive && view.players[s]?.alive && view.phase.kind !== "over") openChat(s); else setBox(s); } : undefined} hideYou={(!voting && up.length > 0) || shooting}
+          onSeat={!open && !voting && !giving && up.length === 0 ? (s) => { play("tap"); if (view.phase.kind !== "over" && (s === you || (me?.alive && view.players[s]?.alive))) openChat(s); else setBox(s); } : undefined} hideYou={(!voting && up.length > 0) || shooting}
           votes={view.phase.kind === "vote" ? liveCount(view.phase, view.extraVote) : undefined} />
         <VoteResult view={view} />
 
@@ -382,11 +386,12 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
             onSend={async (talks) => { for (const t of talks) onMove({ kind: "say", talk: t }); }}
             onClose={() => setSkipped((x) => [...x, asked.n])} />
         )}
-        {/* THE WHISPER SCREEN (owner 2026-11-23): the player beside you, person or bot; a whispered question opens it with the answers up */}
+        {/* TAP A PLAYER (owner 2026-12-03): one chat box + 4 reactions; a whispered question opens it too */}
         {whisperSeat !== null && (
-          <WhisperPanel key={`${whisperSeat}:${preset ?? ""}`} view={view} seat={whisperSeat} bot={bots.includes(whisperSeat)} preset={preset}
-            onSend={onWhisper ? (x) => onWhisper(whisperSeat, x) : null} onTell={onTell ?? null}
-            onTags={whisperSeat !== you ? () => { const s = whisperSeat; openChat(null); setBox(s); } : null}
+          // (2026-12-03) answering their question: the reactions are about YOU (Tunga = "I have it"), not the one who asked
+          <WhisperPanel view={view} seat={whisperSeat} tags={mine(preset ? you : whisperSeat)} onTag={(x) => tag(preset ? you : whisperSeat, x)} aboutYou={Boolean(preset)}
+            priv={priv || (chatWith === null && whisperSeat !== you)} onPriv={setPriv}
+            onSend={(priv || (chatWith === null && whisperSeat !== you)) ? (whisperSeat !== you && onWhisper ? (x) => onWhisper(whisperSeat, x) : null) : onChat ?? null}
             onClose={() => { if (preset && asked) setSkipped((x) => [...x, asked.n]); openChat(null); }} />
         )}
         {giving && <GiftPanel view={view} picked={picked} setPicked={setPicked} onMove={(m) => { play("tap"); onMove(m); }} />}

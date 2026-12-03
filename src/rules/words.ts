@@ -58,6 +58,7 @@ const BHADRA = set("bhadra bhadr badra");
 const BOTH = set("both dono donon");
 const HAVE = set("have has had got get gets holding hold holds holding paas pas pass mila mili mile milgaya kept keep keeping rakha rakhi rakhe rakhaa carrying carry own owns");
 const GIVE = set("gave give given passed pass sent send diya di de dediya diye bheja went gaya gayi gya gyi");
+const ANSWER_WORDS = set("villager villagers village gaonwala gaonwale innocent clean thief chor not nahi a the an hu hoon hun with");
 const THIRD = set("he she him her his hers woh wo vo uska uski uske usne usko isne iska iski");
 const STEAL = set("leliya stole steal stolen steals stealing took take taken snatched chura churaya churai churaliya churali chhina chheena chheen robbed rob loota");
 const LOST = set("lost khoya khoyi khogaya gone");
@@ -204,7 +205,9 @@ export function readWords(text: string, ctx: WordsContext): Talk[] {
     const others = named.filter((x) => x !== ctx.me);
     const selfNamed = named.includes(ctx.me);
     // an answer to "what's your role?" is about me even without "I": "villager", "Kisaan"
-    const meWord = has(ME) || selfNamed || (!!ctx.askedMe && firstClause && !others.length && !has(YOU) && !has(THIRD));
+    // — only an answer-like line ("villager", "Kisaan", "chor nahi"), never small talk ("good game everyone")
+    const answerish = w.length <= 3 && w.every((x) => ROLE_OF.has(x) || ANSWER_WORDS.has(x) || COPULA.has(x));
+    const meWord = has(ME) || selfNamed || (!!ctx.askedMe && firstClause && !others.length && answerish);
     const youWord = has(YOU);
     // "tu chor hai na" = "you're the thief, right?" — a "na" at the end is not a "not"
     const wn = w.length > 1 && (w[w.length - 1] === "na" || w[w.length - 1] === "naa") ? w.slice(0, -1) : w;
