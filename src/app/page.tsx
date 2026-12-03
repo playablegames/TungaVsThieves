@@ -6,7 +6,8 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { startHomeMusicOnFirstTap, stopHomeMusic } from "@/lib/music";
 import { useRouter, useSearchParams } from "next/navigation";
-import { accessToken, api, saveToken, signInWithGoogle, useHydrated } from "@/lib/client";
+import { accessToken, api, saveToken, useHydrated } from "@/lib/client";
+import { GoogleButton } from "@/components/GoogleButton";
 import { HowToPlay } from "@/components/HowToPlay";
 import { MotionSettings } from "@/components/MotionSettings";
 import { AgeGate } from "@/components/AgeGate";
@@ -254,11 +255,9 @@ function Entry() {
             <span aria-hidden className="mx-auto -mt-2 h-1 w-10 rounded-full bg-card-ink/20" />
             <h2 id="sign-title" className="font-display text-center text-[22px] font-black">Sign in to play</h2>
             <p className="text-center text-[15px] leading-snug">One tap with Google. We keep only your email — never your contacts or anything else.</p>
-            <button type="button" disabled={busy}
-              onClick={() => { setBusy(true); const back = `/?go=${signFor}${signFor === "join" && code.trim() ? `&code=${code.trim().toUpperCase()}` : ""}`; void signInWithGoogle(back)?.catch(() => setBusy(false)); }}
-              className="btn-gold flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full text-[17px] font-semibold disabled:opacity-60">
-              {busy ? "Opening Google…" : "Continue with Google"}
-            </button>
+            {/* (2026-12-03) Google's own button + One Tap: a popup over the game, no page reload; signed in = carry on */}
+            <GoogleButton back={`/?go=${signFor}${signFor === "join" && code.trim() ? `&code=${code.trim().toUpperCase()}` : ""}`}
+              onSignedIn={() => { const k = signFor; setSignFor(null); void choose(k); }} />
             <button type="button" onClick={() => setSignFor(null)} className="min-h-11 text-[14px] underline underline-offset-4">Not now</button>
           </div>
         </div>
