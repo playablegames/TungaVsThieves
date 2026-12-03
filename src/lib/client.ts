@@ -85,6 +85,16 @@ export async function accessToken(): Promise<string | null> {
   const r = await Promise.race([realtime.auth.getSession().catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), 3000))]);
   return r?.data.session?.access_token ?? null;
 }
+/** (owner 2026-12-03: "no need for the name screen") the first name on the signed-in Google account, or "" */
+export async function googleFirstName(): Promise<string> {
+  if (!realtime) return "";
+  const r = await Promise.race([realtime.auth.getSession().catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), 3000))]);
+  const u = r?.data.session?.user;
+  const m = (u?.user_metadata ?? {}) as Record<string, unknown>;
+  const pick = [m.given_name, m.full_name, m.name].find((v) => typeof v === "string" && v.trim()) as string | undefined;
+  const first = (pick ?? (u?.email ?? "").split("@")[0]).trim().split(/\s+/)[0] ?? "";
+  return [...first].slice(0, 12).join("");
+}
 /** `back`: where Google returns to (default: the points sheet). SIGN-IN REQUIRED (owner 2026-12-01) returns to "/?go=bots" etc. */
 export const signInWithGoogle = (back = "/?points=1") =>
   realtime?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}${back}` } });

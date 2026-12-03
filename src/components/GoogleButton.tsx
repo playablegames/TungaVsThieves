@@ -97,7 +97,7 @@ export function GoogleButton({ onSignedIn, back }: { onSignedIn: () => void; bac
 
   if (blocked) {
     return (
-      <p className="rounded-xl bg-card-ink/5 px-4 py-3 text-center text-[15px] leading-snug">
+      <p className="rounded-xl bg-[#f0f4f9] px-4 py-3 text-center text-[15px] leading-snug text-[#1f1f1f]">
         Google sign-in doesn&apos;t work inside this app.<br />Tap <b>•••</b> at the top, then <b>Open in browser</b>.
       </p>
     );
@@ -106,15 +106,15 @@ export function GoogleButton({ onSignedIn, back }: { onSignedIn: () => void; bac
     <div className="flex flex-col items-center gap-2">
       {/* Google draws its own button here (its look is Google's rule, not ours) */}
       <div ref={box} className={`flex min-h-[44px] w-full justify-center ${mode === "fallback" ? "hidden" : ""}`} />
-      {mode === "loading" && <p className="text-[14px] text-card-ink/60">Loading Google…</p>}
-      {mode === "working" && <p className="text-[14px] text-card-ink/60">Signing you in…</p>}
+      {mode === "loading" && <p className="text-[14px] text-[#444746]">Loading Google…</p>}
+      {mode === "working" && <p className="text-[14px] text-[#444746]">Signing you in…</p>}
       {mode === "fallback" && (
         <button type="button" onClick={() => { setMode("working"); void signInWithGoogle(back)?.catch(() => setMode("fallback")); }}
-          className="btn-gold flex min-h-[52px] w-full items-center justify-center rounded-full text-[17px] font-semibold">
+          className="flex min-h-[44px] w-full items-center justify-center rounded-full border border-[#747775] bg-white text-[15px] font-medium text-[#1f1f1f]">
           Continue with Google
         </button>
       )}
-      {error && <p role="alert" className="text-[14px] text-crimson-deep">{error}</p>}
+      {error && <p role="alert" className="text-[14px] text-[#b3261e]">{error}</p>}
     </div>
   );
 }

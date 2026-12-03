@@ -6,7 +6,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { startHomeMusicOnFirstTap, stopHomeMusic } from "@/lib/music";
 import { useRouter, useSearchParams } from "next/navigation";
-import { accessToken, api, saveToken, useHydrated } from "@/lib/client";
+import { accessToken, api, googleFirstName, saveToken, useHydrated } from "@/lib/client";
 import { GoogleButton } from "@/components/GoogleButton";
 import { HowToPlay } from "@/components/HowToPlay";
 import { MotionSettings } from "@/components/MotionSettings";
@@ -17,16 +17,6 @@ import { NAME_MAX } from "@/lib/names";
 
 const NAME_KEY = "tunga:name";
 const LEARNED = "tunga:learned";
-/** (owner 2026-11-24) phone + email are asked ONCE, both optional, never to under-18s; "yes" once the sheet was sent */
-const CONTACT_KEY = "tunga:contact";
-function contactAsked(): boolean {
-  try { return localStorage.getItem(CONTACT_KEY) === "yes"; } catch { return true; }
-}
-/** 10-digit Indian mobile from whatever was typed (+91, 0, spaces, dashes), or null */
-function cleanPhone(raw: string): string | null {
-  const d = raw.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
-  return /^[6-9]\d{9}$/.test(d) ? d : null;
-}
 /** Play with bots opens your table's lobby with 4 bots (owner 2026-11-23: one step); more bots are added there —
  *  4 to 12 players, the box's own range (rules 1.1; 2026-11-18 it stopped at 5 players) — 5 to start with */
 const BOTS_START = 4; // owner 2026-11-22: start at 4 bots + you = 5 players, 2 rounds
@@ -84,9 +74,6 @@ function Entry() {
   const [rules, setRules] = useState(false);
   const [comfort, setComfort] = useState(false);
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  const [askContact, setAskContact] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -128,30 +115,18 @@ function Entry() {
       setName(nick); setAsk(kind); return;
     }
     if (!(await accessToken())) { setSignFor(kind); return; }
-    // (owner 2026-11-23: "why are there 2 steps, play with bots must open the lobby") a known name goes straight to the
-    // table's lobby, where bots are added and the game started
-    // (2026-11-24) ...unless this phone has not yet been offered the phone + email boxes: then the sheet shows once
-    const offer = !contactAsked();
-    setAskContact(offer);
-    if (kind === "bots" && savedName() && !offer) { void open("bots", savedName()); return; }
-    setName(savedName());
-    setPeek(kind === "join" ? "looking" : null);
+    // (owner 2026-12-03: "no need for 3rd screen name, phone, email") a signed-in adult goes straight to the table:
+    // the name is the one used last on this phone, else the first name on the Google account. The email comes with
+    // Google; the phone is asked only when someone claims a box. The Join sheet stays only to type a code.
+    const nm = savedName() || (await googleFirstName()) || "Player";
+    if (kind !== "join" || code.trim().length === 5) { setName(nm); void open(kind, nm); return; }
+    setName(nm);
+    setPeek("looking");
     setAsk(kind);
-    // (2026-10-12, "bot picker doesn't work") the keyboard only opens when there is no name yet: popping it over the
-    // bots stepper moved the sheet under the finger and the − / + taps were lost
-    if (!savedName()) setTimeout(() => nameRef.current?.focus(), 50);
   }
 
   async function go() {
     if (!ask || !name.trim()) return;
-    if (askContact && !minor) {
-      const p = phone.trim() ? cleanPhone(phone) : "";
-      const m = email.trim().toLowerCase();
-      if (p === null) { setError("Check the WhatsApp number: 10 digits"); return; }
-      if (m && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m)) { setError("Check the email"); return; }
-      if (p || m) void api.contact(name.trim(), p, m).catch(() => {});
-      try { localStorage.setItem(CONTACT_KEY, "yes"); } catch {}
-    }
     await open(ask, name);
   }
   async function open(ask: "create" | "join" | "bots" | "learn", name: string) {
@@ -249,16 +224,22 @@ function Entry() {
       )}
       {gateFor && <AgeGate onClose={() => setGateFor(null)} onDone={() => { const k = gateFor; setGateFor(null); void choose(k); }} />}
       {signFor && (
-        <div className="fixed inset-0 z-30 flex items-end justify-center bg-night-deep/70" onClick={() => !busy && setSignFor(null)}>
+        // (owner 2026-12-03: "change the pop up colour to match google's") a plain white sheet in Google's own colours,
+        // so Google's button and Google's popup read as one step
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/60" onClick={() => setSignFor(null)}>
           <div role="dialog" aria-labelledby="sign-title" onClick={(e) => e.stopPropagation()}
-            className="sheet-up flex w-full max-w-md flex-col gap-4 rounded-t-3xl bg-stock px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-6 text-card-ink shadow-[0_-12px_40px_rgba(0,0,0,.6)]">
-            <span aria-hidden className="mx-auto -mt-2 h-1 w-10 rounded-full bg-card-ink/20" />
-            <h2 id="sign-title" className="font-display text-center text-[22px] font-black">Sign in to play</h2>
-            <p className="text-center text-[15px] leading-snug">One tap with Google. We keep only your email — never your contacts or anything else.</p>
-            {/* (2026-12-03) Google's own button + One Tap: a popup over the game, no page reload; signed in = carry on */}
-            <GoogleButton back={`/?go=${signFor}${signFor === "join" && code.trim() ? `&code=${code.trim().toUpperCase()}` : ""}`}
-              onSignedIn={() => { const k = signFor; setSignFor(null); void choose(k); }} />
-            <button type="button" onClick={() => setSignFor(null)} className="min-h-11 text-[14px] underline underline-offset-4">Not now</button>
+            style={{ fontFamily: "Roboto, Arial, sans-serif" }}
+            className="sheet-up flex w-full max-w-md flex-col items-center gap-3 rounded-t-[28px] bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 text-[#1f1f1f] shadow-[0_-8px_30px_rgba(0,0,0,.35)]">
+            <span aria-hidden className="mb-2 h-1 w-9 rounded-full bg-[#c4c7c5]" />
+            {/* eslint-disable-next-line @next/next/no-img-element -- static art */}
+            <img src="/art/logo-gold.webp" alt="" className="h-14 w-auto" />
+            <h2 id="sign-title" className="text-center text-[24px] font-normal leading-tight">Sign in to play</h2>
+            <p className="mb-2 text-center text-[15px] leading-snug text-[#444746]">Your first name goes on your seat. We keep your email, nothing else.</p>
+            <div className="w-full">
+              <GoogleButton back={`/?go=${signFor}${signFor === "join" && code.trim() ? `&code=${code.trim().toUpperCase()}` : ""}`}
+                onSignedIn={() => { const k = signFor; setSignFor(null); void choose(k); }} />
+            </div>
+            <button type="button" onClick={() => setSignFor(null)} className="min-h-11 px-4 text-[14px] font-medium text-[#0b57d0]">Not now</button>
           </div>
         </div>
       )}
@@ -290,15 +271,6 @@ function Entry() {
               </select>
             ) : <input id="name" ref={nameRef} value={name} maxLength={NAME_MAX} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="nickname"
               className="min-h-14 rounded-xl border-[1.5px] border-card-ink/30 bg-white/60 px-4 text-[17px] font-medium text-card-ink caret-marigold-deep outline-none placeholder:font-normal placeholder:text-card-ink/40 focus:border-marigold-deep" />}
-            {askContact && !minor && <>
-              <label htmlFor="phone" className="sr-only">WhatsApp number</label>
-              <input id="phone" type="tel" inputMode="tel" value={phone} maxLength={16} onChange={(e) => setPhone(e.target.value)} placeholder="WhatsApp number (optional)" autoComplete="tel-national"
-                className="min-h-14 rounded-xl border-[1.5px] border-card-ink/30 bg-white/60 px-4 text-[17px] font-medium text-card-ink caret-marigold-deep outline-none placeholder:font-normal placeholder:text-card-ink/40 focus:border-marigold-deep" />
-              <label htmlFor="email" className="sr-only">Email</label>
-              <input id="email" type="email" inputMode="email" value={email} maxLength={120} onChange={(e) => setEmail(e.target.value)} placeholder="Email (optional)" autoComplete="email"
-                className="min-h-14 rounded-xl border-[1.5px] border-card-ink/30 bg-white/60 px-4 text-[17px] font-medium text-card-ink caret-marigold-deep outline-none placeholder:font-normal placeholder:text-card-ink/40 focus:border-marigold-deep" />
-              <p className="-mt-2 text-[13px] leading-snug text-card-ink/70">Used by Playable Games for updates and marketing. <a href="/privacy" className="underline">Privacy</a></p>
-            </>}
             {error && <p role="alert" className="rounded-xl bg-crimson-deep p-3 text-center text-[14px] text-white">{error}</p>}
             <button type="submit" disabled={busy || !name.trim() || joinBlocked}
               className="btn-gold min-h-14 whitespace-nowrap rounded-full text-[17px] font-semibold">
