@@ -68,7 +68,7 @@ function Sheet({ p, onClose }: { p: Points; onClose: () => void }) {
         {!p.signedIn && (<>
           <div className="flex flex-col gap-1">
             <h2 id="ptp-title" className={title}>Win a free Bale box</h2>
-            <p className="text-[15px] leading-snug text-card-ink/75">Win at a table of 4+ friends = 10 points.<br />500 points = Bale, free.</p>
+            <p className="text-[15px] leading-snug text-card-ink/75">Win a game, with friends or bots = 10 points.<br />500 points = Bale, free.</p>
           </div>
           <button type="button" disabled={busy} onClick={() => { setBusy(true); void signInWithGoogle(); }} className={gold}>
             <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[16px] font-bold text-[#4285F4]">G</span>
