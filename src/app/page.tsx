@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { accessToken, api, googleFirstName, inAppBrowser, saveToken, signInWithGoogle, useHydrated } from "@/lib/client";
 import { HowToPlay } from "@/components/HowToPlay";
 import { MotionSettings } from "@/components/MotionSettings";
+import { AccountLine } from "@/components/AccountLine";
 import { AgeGate } from "@/components/AgeGate";
 import { EmailCode } from "@/components/EmailCode";
 import { PlayToPayLine } from "@/components/PlayToPay";
@@ -226,6 +227,7 @@ function Entry() {
       {comfort && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-night-deep/70" onClick={() => setComfort(false)}>
           <div role="dialog" aria-label="Settings" onClick={(e) => e.stopPropagation()} className="sheet-up flex w-full max-w-md flex-col gap-3 rounded-t-3xl bg-night px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 shadow-[0_-12px_40px_rgba(0,0,0,.6)]">
+            <AccountLine />
             <MotionSettings />
             <button type="button" onClick={() => setComfort(false)} className="btn-line min-h-12 rounded-full text-[15px] font-semibold">Done</button>
           </div>
