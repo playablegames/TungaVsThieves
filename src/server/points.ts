@@ -1,5 +1,5 @@
 // PLAY TO PAY (owner 2026-11-29, slim test). Signed-in players (Google, optional) earn points for a win at a table
-// with >= 4 real signed-in players. The ledger + rules live in Supabase (migration 0006); this file only
+// with >= MIN_REAL signed-in players (owner 2026-12-03: 1 = a win at a table of bots counts too). The ledger + rules live in Supabase (migration 0006); this file only
 //   1. turns a phone's Supabase access token into a user id (never trusted from the body), and
 //   2. reports a finished table to pp_award (which re-checks the 4-player rule and pays each result once).
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -14,7 +14,7 @@ let sb: SupabaseClient | null = url && service ? createClient(url, service, { au
 /** tests swap in a fake */
 export const setPointsClient = (c: SupabaseClient | null) => { sb = c; };
 
-export const MIN_REAL = 4;
+export const MIN_REAL = 1; // owner 2026-12-03: "let bot wins count" (was 4 real signed-in players)
 /** a counted player made at least this many moves themselves, and let at most this many timers run out */
 export const MIN_OWN_MOVES = 3;
 export const MAX_MISSED = 1;

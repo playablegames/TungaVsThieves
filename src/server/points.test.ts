@@ -55,8 +55,11 @@ describe("PLAY TO PAY: who earns at a finished table", () => {
   it("awardTable records every qualifying table (won or lost) via pp_award_game", async () => {
     const rpc = vi.fn().mockResolvedValue({ data: 2, error: null });
     setPointsClient({ rpc } as unknown as SupabaseClient);
-    await awardTable(table([{ side: "V", uid: "a" }, { side: "V", uid: "b" }, { side: "T", uid: "c" }]));
-    expect(rpc).not.toHaveBeenCalled();
+    await awardTable(table([{ side: "V", bot: true }, { side: "T", bot: true }]));
+    expect(rpc).not.toHaveBeenCalled(); // nobody signed in = nothing to record
+    // (owner 2026-12-03) a table of bots counts: one signed-in player is enough
+    await awardTable(table([{ side: "V", uid: "a" }, { side: "V", bot: true }, { side: "T", bot: true }]));
+    expect(rpc).toHaveBeenLastCalledWith("pp_award_game", expect.objectContaining({ p_players: [{ uid: "a", won: true }] }));
     const n = await awardTable(table([{ side: "V", uid: "a" }, { side: "V", uid: "b" }, { side: "T", uid: "c" }, { side: "T", uid: "d" }]));
     expect(n).toBe(2);
     expect(rpc).toHaveBeenCalledWith("pp_award_game", expect.objectContaining({ p_game: "tunga", p_code: "ABCDE",
