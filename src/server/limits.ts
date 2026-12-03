@@ -13,12 +13,14 @@ let sb: SupabaseClient | null = url && service ? createClient(url, service, { au
 export const setLimitsClient = (c: SupabaseClient | null) => { sb = c; };
 
 type Rule = { by: "ip" | "user"; max: number; secs: number };
-export const RULES: Record<"create" | "join" | "account" | "redeem" | "pin", Rule[]> = {
+export const RULES: Record<"create" | "join" | "account" | "redeem" | "pin" | "code", Rule[]> = {
   create: [{ by: "ip", max: 60, secs: 3600 }, { by: "user", max: 20, secs: 3600 }],
   join: [{ by: "ip", max: 300, secs: 3600 }],
   account: [{ by: "ip", max: 300, secs: 3600 }],
   redeem: [{ by: "user", max: 5, secs: 3600 }, { by: "ip", max: 20, secs: 3600 }],
   pin: [{ by: "ip", max: 60, secs: 600 }],
+  // sign-in codes by email: "user" here = the email address (no account yet), so nobody can flood one inbox
+  code: [{ by: "user", max: 5, secs: 900 }, { by: "ip", max: 30, secs: 3600 }],
 };
 
 /** the caller's network address as Vercel sees it */

@@ -17,3 +17,18 @@ export async function mailReport(subject: string, text: string): Promise<boolean
     return false;
   }
 }
+
+/** (2026-12-03) one email to one person from the same mailbox (sign-in codes for Instagram players) */
+export async function mailTo(to: string, subject: string, text: string, html?: string): Promise<boolean> {
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
+  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) return false;
+  const port = Number(SMTP_PORT || 465);
+  try {
+    await nodemailer.createTransport({ host: SMTP_HOST, port, secure: port === 465, auth: { user: SMTP_USER, pass: SMTP_PASS.replace(/\s+/g, "") } })
+      .sendMail({ from: { name: "Tunga vs Thieves", address: SMTP_USER }, to, subject, text, ...(html ? { html } : {}) });
+    return true;
+  } catch (e) {
+    console.error("mail failed", (e as Error).message);
+    return false;
+  }
+}

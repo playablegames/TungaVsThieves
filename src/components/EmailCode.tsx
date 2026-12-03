@@ -2,7 +2,7 @@
 // EMAIL CODE SIGN-IN, for Instagram / Facebook visitors only (owner 2026-12-03: "if insta then email code, if direct
 // then one tap"). Google refuses to sign anyone in inside those apps' own browsers, but a typed code works there: the
 // person never leaves Instagram. Same Supabase account as Google when it is the same email (Supabase links them).
-// Supabase sends the code through our Google Workspace mailbox (Auth > SMTP); the email template shows {{ .Token }}.
+// The game emails the code itself through our Google Workspace mailbox (src/server/emailcode.ts).
 import { useRef, useState } from "react";
 import { realtime } from "@/lib/client";
 
@@ -13,6 +13,7 @@ export function EmailCode({ onSignedIn, onClose }: { onSignedIn: () => void; onC
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
+  const [len, setLen] = useState(6);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const codeRef = useRef<HTMLInputElement>(null);
@@ -20,18 +21,22 @@ export function EmailCode({ onSignedIn, onClose }: { onSignedIn: () => void; onC
   const mailOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail);
 
   async function send() {
-    if (!realtime || !mailOk) return;
+    if (!mailOk) return;
     setBusy(true); setError(null);
-    const { error } = await realtime.auth.signInWithOtp({ email: mail, options: { shouldCreateUser: true } });
+    // the game emails the code itself (our own mailbox), see src/server/emailcode.ts
+    const res = await fetch("/api/auth/code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: mail }) }).catch(() => null);
+    const json = (await res?.json().catch(() => ({}))) as { length?: number; error?: string };
     setBusy(false);
-    if (error) { setError(/rate|limit|seconds/i.test(error.message) ? "Too many tries. Wait a minute, then try again." : "Couldn't send the code. Check the email and try again."); return; }
+    if (!res?.ok) { setError(res?.status === 429 ? "Too many tries. Wait a few minutes, then try again." : json.error || "Couldn't send the code. Try again."); return; }
+    setLen(json.length || 6);
     setSent(true);
     setTimeout(() => codeRef.current?.focus(), 50);
   }
   async function verify(token: string) {
     if (!realtime || token.length < 6) return;
     setBusy(true); setError(null);
-    const { error } = await realtime.auth.verifyOtp({ email: mail, token, type: "email" });
+    let { error } = await realtime.auth.verifyOtp({ email: mail, token, type: "email" });
+    if (error) ({ error } = await realtime.auth.verifyOtp({ email: mail, token, type: "magiclink" }));
     setBusy(false);
     if (error) { setError("That code didn't work. Check it, or send a new one."); return; }
     onSignedIn();
@@ -54,9 +59,9 @@ export function EmailCode({ onSignedIn, onClose }: { onSignedIn: () => void; onC
             <p className="text-[15px] text-[#444746]">Code sent to <b className="text-[#1f1f1f]">{mail}</b></p>
             <input ref={codeRef} inputMode="numeric" autoComplete="one-time-code" aria-label="Code from the email" placeholder="Code"
               value={code} maxLength={10}
-              onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setCode(v); if (v.length === 6) void verify(v); /* Supabase Email OTP length = 6 */ }}
+              onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setCode(v); if (v.length === len) void verify(v); }}
               className={`${field} text-center text-[22px] tracking-[0.4em]`} />
-            <button type="submit" disabled={busy || code.length < 6} className={blue}>{busy ? "Checking…" : "Play"}</button>
+            <button type="submit" disabled={busy || code.length < len} className={blue}>{busy ? "Checking…" : "Play"}</button>
             <button type="button" disabled={busy} onClick={() => { setSent(false); setCode(""); setError(null); }}
               className="min-h-11 text-[14px] font-medium text-[#0b57d0]">Change email or send again</button>
           </form>
