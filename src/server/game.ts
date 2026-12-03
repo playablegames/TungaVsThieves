@@ -12,7 +12,8 @@ import { ping, store, type ChatMessage, type GameRow, type Timers } from "./stor
 import { awardTable, claimSeat } from "./points";
 import { NAME_MAX } from "@/lib/names";
 import { filmFor } from "@/components/table/films";
-import { ACTIONS, besideMe, closeVoteNow, move, newGame, RuleError, TABLE, tell, timeoutMove, view, waitingOn, type Move, type State } from "@/rules/game";
+import { readWords, wordsContext } from "@/rules/words";
+import { ACTIONS, closeVoteNow, move, newGame, RuleError, TABLE, tell, timeoutMove, view, waitingOn, type Move, type State } from "@/rules/game";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -552,22 +553,34 @@ export async function getState(code: string, token: string | null, sinceMsg: num
 export const chatLimit = { gapMs: 2000 }; // tests set it to 0
 const lastChat = new Map<string, number>();
 
-/** typed chat — anyone at the table, out players too. Bots read only structured talk (a "say" move), not chat. */
+/** typed chat — anyone at the table, out players too. (owner 2026-12-03 "make it happen with bots too") During a game
+ *  the words are also read by src/rules/words.ts and what it understood goes into the log as a `heard` event, which the
+ *  bots read like any talk. People see only the words; nothing is shown for `heard`. 120 letters (was 50). */
 export async function chat(code: string, token: string | null, text: unknown) {
   const row = await load(code);
   const at = seatOf(row, token);
-  const t = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 50);
+  const t = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
   if (!t) throw new HttpError(400, "Empty message");
   const key = `${row.code}:${at}`, now = Date.now();
   if (now - (lastChat.get(key) ?? 0) < chatLimit.gapMs) throw new HttpError(429, "Slow down — one message every 2 seconds");
   lastChat.set(key, now);
   await store.addMessage(row.code, { seat: at, name: row.lobby[at].name, text: t, phase: row.state?.phase.kind ?? "lobby" });
-  await ping(row.code, row.version);
+  const s = row.state;
+  const talks = s && s.phase.kind !== "over" && botSeats(row).length ? readWords(t, wordsContext(s, at)) : [];
+  if (talks.length) {
+    await mutate(code, (r) => {
+      if (!r.state || r.state.phase.kind === "over") return r;
+      r.state.events.push({ n: r.state.events.length, to: "all", type: "heard", msg: "", data: { seat: at, talks } });
+      return r;
+    });
+  } else await ping(row.code, row.version);
 }
 
 /** WHISPER (owner 2026-11-22: "chat is for coordination and scheming"): typed chat between TWO players. The words go
  *  only to the two of them; everyone sees THAT they whispered (a public `whisper_seen`), never what. Kept in the game's
- *  own log so view() hides it like any private event — no new table. Bots don't read chat (multiplayer first). */
+ *  own log so view() hides it like any private event — no new table.
+ *  (owner 2026-12-03) Online, whisper to ANY player, not only the one beside you ("in real game I agree but not here"),
+ *  and to bots too: the words are read by src/rules/words.ts and the bot hears them as `talks`. */
 export async function whisper(code: string, token: string | null, to: unknown, text: unknown) {
   const t = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
   if (!t) throw new HttpError(400, "Empty message");
@@ -579,9 +592,9 @@ export async function whisper(code: string, token: string | null, to: unknown, t
     if (now - (lastChat.get(key) ?? 0) < chatLimit.gapMs / 2) throw new HttpError(429, "Slow down");
     lastChat.set(key, now);
     if (!Number.isInteger(seat) || seat === at || !row.lobby[seat]) throw new HttpError(422, "Pick another player");
-    if (row.lobby[seat].bot) throw new HttpError(422, "Bots don't read chat");
-    if (!besideMe(s.players, at).includes(seat)) throw new HttpError(422, "Whisper only to the player on your left or right");
-    s.events.push({ n: s.events.length, to: [at, seat], type: "whisper", msg: t, data: { seat: at, to: seat } });
+    if (!s.players[seat]) throw new HttpError(422, "Pick another player");
+    const talks = readWords(t, wordsContext(s, at, seat));
+    s.events.push({ n: s.events.length, to: [at, seat], type: "whisper", msg: t, data: { seat: at, to: seat, ...(talks.length ? { talks } : {}) } });
     s.events.push({ n: s.events.length, to: "all", type: "whisper_seen", msg: `${row.lobby[at].name} whispers to ${row.lobby[seat].name}.`, data: { seat: at, to: seat } });
     return row;
   });

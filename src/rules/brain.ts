@@ -353,11 +353,11 @@ export class Brain {
             const k = d.talk as Talk;
             if (k.t === "ask") { this.played.add(`asked:${k.what}:${k.target}`); this.played.add(`askq:${this.atRound}`); }
           }
-          else if (d.talk && d.to === this.seat && typeof actor === "number") {
-            const k = d.talk as Talk;
+          else if ((d.talk || d.talks) && d.to === this.seat && typeof actor === "number") {
+            // (2026-12-03) a typed whisper arrives as `talks` (what src/rules/words.ts understood), a ready-made one as `talk`
             this.hearingPrivate = true;
+            for (const k of (d.talks as Talk[] | undefined) ?? [d.talk as Talk]) {
             this.hear(s, actor, k, "target" in k ? k.target : undefined, e.n, r);
-            this.hearingPrivate = false;
             if (k.t === "stone" && k.has && k.target === actor && this.side(s) === "V" && !TRY.includes("s")) {
               const trusted = this.known[actor] ? sideOf(this.known[actor]) === "V" : this.p(s)[actor] < this.trust(0.25);
               if (trusted && !this.played.has(`cover:${actor}`)) { this.played.add(`cover:${actor}`); this.out.push({ t: "vouch", target: actor }); }
@@ -368,6 +368,8 @@ export class Brain {
               const trusted = this.known[actor] ? sideOf(this.known[actor]) === "V" : this.p(s)[actor] < this.trust(0.3);
               if (trusted) { this.played.add(`cover:${actor}`); this.out.push({ t: "vouch", target: actor }); }
             }
+            }
+            this.hearingPrivate = false;
           }
           break;
         }
@@ -469,6 +471,16 @@ export class Brain {
           // MIX-UP: rarely a bot pins what it heard on the wrong (neighbouring) player
           if ("target" in k && this.coin(e.n) < this.skill.mixUp) target = (k.target + 1) % this.n; else target = "target" in k ? k.target : undefined;
           this.hear(s, actor, k, target, e.n, r);
+          break;
+        }
+        case "heard": {
+          // (owner 2026-12-03 "make it happen with bots too") a person's typed chat, as src/rules/words.ts read it
+          if (actor === undefined || actor === this.seat) break;
+          this.said[actor] = (this.said[actor] ?? 0) + 1;
+          for (const k of (d.talks as Talk[] | undefined) ?? []) {
+            const t = "target" in k ? (this.coin(e.n) < this.skill.mixUp ? (k.target + 1) % this.n : k.target) : undefined;
+            this.hear(s, actor, k, t, e.n, r);
+          }
           break;
         }
       }
@@ -730,7 +742,7 @@ export class Brain {
       if (next(r) > willing) { this.played.add(key); continue; }
       const line = q.what === "role" ? roleLine() : stoneLine();
       this.played.add(key);
-      if (q.priv && besideMe(s.players, this.seat).includes(q.from)) this.tells.push({ to: q.from, talk: line });
+      if (q.priv) this.tells.push({ to: q.from, talk: line }); // asked in private, answered in private (any seat online, 2026-12-03)
       else this.out.push(line);
     }
     // [66] the LAST round: a villager tells the truth before the end

@@ -44,7 +44,7 @@ export function WhisperPanel({ view, seat, bot, preset = null, onSend, onTell, o
   const chat = all ? view.events.filter((e) => e.type === "chat") : [];
   useEffect(() => { list.current?.scrollTo({ top: 1e6 }); }, [chat.length]);
   const name = all ? "Everyone" : view.players[seat]?.name ?? "";
-  const canType = Boolean(onSend) && (all || !bot);
+  const canType = Boolean(onSend); // (2026-12-03) bots read typed words too (src/rules/words.ts)
 
   async function send() {
     const t = text.trim();

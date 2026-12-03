@@ -7,7 +7,7 @@
 // No separate Pass button. Stones rise only on your own turn. One fixed design size (layout.ts) scaled to the phone.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { play } from "@/lib/sfx";
-import { besideMe, type Card, type Move, type Talk } from "@/rules/game";
+import { type Card, type Move, type Talk } from "@/rules/game";
 import type { TableView } from "@/server/game";
 import { Centre } from "./Centre";
 import { RolesSheet, ShotSheet } from "./RolesSheet";
@@ -287,7 +287,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
 
         <Centre view={view} onRoles={() => { play("tap"); setRolesOpen(true); }} />
         <Seats players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} saying={saying} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} says={said}
-          onSeat={!open && !voting && !giving && up.length === 0 ? (s) => { play("tap"); if (s !== you && me?.alive && besideMe(view.players, you).includes(s) && view.phase.kind !== "over") openChat(s); else setBox(s); } : undefined} hideYou={(!voting && up.length > 0) || shooting}
+          onSeat={!open && !voting && !giving && up.length === 0 ? (s) => { play("tap"); if (s !== you && me?.alive && view.players[s]?.alive && view.phase.kind !== "over") openChat(s); else setBox(s); } : undefined} hideYou={(!voting && up.length > 0) || shooting}
           votes={view.phase.kind === "vote" ? liveCount(view.phase, view.extraVote) : undefined} />
         <VoteResult view={view} />
 

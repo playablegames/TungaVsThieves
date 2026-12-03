@@ -567,7 +567,7 @@ export function tell(state: State, from: number, to: number, talk: Talk): State 
   if (state.phase.kind === "over") throw new RuleError("The game is over");
   if (from === to) throw new RuleError("Tell another player");
   P(state, from); P(state, to);
-  if (!besideMe(state.players, from).includes(to)) throw new RuleError("Whisper only to the player on your left or right");
+  // (owner 2026-12-03) online: to any player, not only the one beside you
   if ("target" in talk) P(state, talk.target);
   const s = clone(state);
   emit(s, [from, to], "whisper", talkText(s, from, talk), { seat: from, to, talk });
