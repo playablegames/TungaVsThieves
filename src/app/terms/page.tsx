@@ -52,7 +52,7 @@ export default async function Terms() {
         <p>The game is free: no entry fee, no bets, nothing to pay to play.</p>
         <p>{when}, while the 20 boxes last:</p>
         <Points items={[
-          "Sign in with Google to play (18 and over). Under 18 plays with bots only and never signs in.",
+          "Sign in to play (18 and over): with Google, or with a code sent to your email. Under 18 plays with bots only and never signs in.",
           "You get 10 points for every win, at a table with friends or with bots. At most 5 wins a day count, and only games of 4 minutes or more where you made your own moves.",
           <>Only players aged {ADULT_AGE} and over can collect points, because tables with other people are for {ADULT_AGE}+.</>,
           "500 points = one free Bale box, delivered anywhere in India. One box per person.",

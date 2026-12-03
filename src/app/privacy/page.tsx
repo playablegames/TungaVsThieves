@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Privacy — Tunga vs Thieves" };
 
 /** what · where it goes · note */
 const ROWS: [string, string, string][] = [
-  ["Your Google account (18 and over: signing in is needed to play)", "Your email and Google ID, kept by us with your points. Your first name from Google is used as your name at the table (it is kept with each game like any player name).", "Used only to know it is you, to count your points and to stop one person using many accounts. Never asked from players under 18."],
+  ["Your sign-in (18 and over: signing in is needed to play), with Google or a code sent to your email", "Your email and account ID, kept by us with your points. Your first name from Google (or the start of your email) is used as your name at the table (it is kept with each game like any player name).", "Used only to know it is you, to count your points and to stop one person using many accounts. Never asked from players under 18."],
   ["Your points", "Each win that earned points, and the box you claimed.", "Deleted 1 year after the offer ends."],
   ["Your delivery details, only if you claim a box", "Name, phone and address go into our shop's order system to deliver it.", "Kept with our sales records for as long as tax law requires."],
   ["The name you type", "Shown to your table and kept with the game.", "No account needed to play."],

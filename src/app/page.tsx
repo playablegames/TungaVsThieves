@@ -10,6 +10,7 @@ import { accessToken, api, googleFirstName, inAppBrowser, saveToken, signInWithG
 import { HowToPlay } from "@/components/HowToPlay";
 import { MotionSettings } from "@/components/MotionSettings";
 import { AgeGate } from "@/components/AgeGate";
+import { EmailCode } from "@/components/EmailCode";
 import { PlayToPayLine } from "@/components/PlayToPay";
 import { NICKNAMES, isMinor, readGate } from "@/lib/gate";
 import { NAME_MAX } from "@/lib/names";
@@ -104,6 +105,7 @@ function Entry() {
     void choose(goBack);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, goBack]);
+  const [codeFor, setCodeFor] = useState<null | "create" | "join" | "bots" | "learn">(null);
   async function choose(kind: "create" | "join" | "bots" | "learn") {
     setError(null);
     if (!readGate()) { setGateFor(kind); return; }
@@ -115,7 +117,8 @@ function Entry() {
     // (owner 2026-12-03: "only the white google pop up should move in") no sheet of ours: Play goes straight to Google's
     // own sign-in screen, which comes back to "/?go=<kind>" and the game carries on from there
     if (!(await accessToken())) {
-      if (inAppBrowser()) { setError("To play, open this in your browser: tap ••• at the top, then Open in browser."); return; }
+      // (owner 2026-12-03) inside Instagram / Facebook Google refuses sign-in: an email code instead, without leaving the app
+      if (inAppBrowser()) { setCodeFor(kind); return; }
       setBusy(true);
       const back = `/?go=${kind}${kind === "join" && code.trim() ? `&code=${code.trim().toUpperCase()}` : ""}`;
       void signInWithGoogle(back)?.catch(() => { setBusy(false); setError("Couldn't open Google sign-in. Try again."); });
@@ -229,6 +232,7 @@ function Entry() {
         </div>
       )}
       {gateFor && <AgeGate onClose={() => setGateFor(null)} onDone={() => { const k = gateFor; setGateFor(null); void choose(k); }} />}
+      {codeFor && <EmailCode onClose={() => setCodeFor(null)} onSignedIn={() => { const k = codeFor; setCodeFor(null); void choose(k); }} />}
       {rules && <HowToPlay onClose={() => setRules(false)} onLearn={() => { setRules(false); choose("learn"); }} />}
 
       {ask && (
