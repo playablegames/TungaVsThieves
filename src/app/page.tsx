@@ -6,8 +6,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { startHomeMusicOnFirstTap, stopHomeMusic } from "@/lib/music";
 import { useRouter, useSearchParams } from "next/navigation";
-import { accessToken, api, googleFirstName, saveToken, useHydrated } from "@/lib/client";
-import { GoogleButton } from "@/components/GoogleButton";
+import { accessToken, api, googleFirstName, inAppBrowser, saveToken, signInWithGoogle, useHydrated } from "@/lib/client";
 import { HowToPlay } from "@/components/HowToPlay";
 import { MotionSettings } from "@/components/MotionSettings";
 import { AgeGate } from "@/components/AgeGate";
@@ -96,7 +95,6 @@ function Entry() {
   // SIGN-IN REQUIRED (owner 2026-12-01: "sign in mandatory"): an adult signs in with Google before the first table.
   // Under 18 never signs in (bots only, nothing personal kept about a child: DPDP Act). Google sends you back to
   // "/?go=<what you tapped>" and the game carries on from there.
-  const [signFor, setSignFor] = useState<null | "create" | "join" | "bots" | "learn">(null);
   const goBack = params.get("go") as null | "create" | "join" | "bots" | "learn";
   const resumed = useRef(false);
   useEffect(() => {
@@ -114,7 +112,15 @@ function Entry() {
       const nick = NICKNAMES.includes(savedName()) ? savedName() : NICKNAMES[0];
       setName(nick); setAsk(kind); return;
     }
-    if (!(await accessToken())) { setSignFor(kind); return; }
+    // (owner 2026-12-03: "only the white google pop up should move in") no sheet of ours: Play goes straight to Google's
+    // own sign-in screen, which comes back to "/?go=<kind>" and the game carries on from there
+    if (!(await accessToken())) {
+      if (inAppBrowser()) { setError("To play, open this in your browser: tap ••• at the top, then Open in browser."); return; }
+      setBusy(true);
+      const back = `/?go=${kind}${kind === "join" && code.trim() ? `&code=${code.trim().toUpperCase()}` : ""}`;
+      void signInWithGoogle(back)?.catch(() => { setBusy(false); setError("Couldn't open Google sign-in. Try again."); });
+      return;
+    }
     // (owner 2026-12-03: "no need for 3rd screen name, phone, email") a signed-in adult goes straight to the table:
     // the name is the one used last on this phone, else the first name on the Google account. The email comes with
     // Google; the phone is asked only when someone claims a box. The Join sheet stays only to type a code.
@@ -223,26 +229,6 @@ function Entry() {
         </div>
       )}
       {gateFor && <AgeGate onClose={() => setGateFor(null)} onDone={() => { const k = gateFor; setGateFor(null); void choose(k); }} />}
-      {signFor && (
-        // (owner 2026-12-03: "change the pop up colour to match google's") a plain white sheet in Google's own colours,
-        // so Google's button and Google's popup read as one step
-        <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/60" onClick={() => setSignFor(null)}>
-          <div role="dialog" aria-labelledby="sign-title" onClick={(e) => e.stopPropagation()}
-            style={{ fontFamily: "Roboto, Arial, sans-serif" }}
-            className="sheet-up flex w-full max-w-md flex-col items-center gap-3 rounded-t-[28px] bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 text-[#1f1f1f] shadow-[0_-8px_30px_rgba(0,0,0,.35)]">
-            <span aria-hidden className="mb-2 h-1 w-9 rounded-full bg-[#c4c7c5]" />
-            {/* eslint-disable-next-line @next/next/no-img-element -- static art */}
-            <img src="/art/logo-gold.webp" alt="" className="h-14 w-auto" />
-            <h2 id="sign-title" className="text-center text-[24px] font-normal leading-tight">Sign in to play</h2>
-            <p className="mb-2 text-center text-[15px] leading-snug text-[#444746]">Your first name goes on your seat. We keep your email, nothing else.</p>
-            <div className="w-full">
-              <GoogleButton back={`/?go=${signFor}${signFor === "join" && code.trim() ? `&code=${code.trim().toUpperCase()}` : ""}`}
-                onSignedIn={() => { const k = signFor; setSignFor(null); void choose(k); }} />
-            </div>
-            <button type="button" onClick={() => setSignFor(null)} className="min-h-11 px-4 text-[14px] font-medium text-[#0b57d0]">Not now</button>
-          </div>
-        </div>
-      )}
       {rules && <HowToPlay onClose={() => setRules(false)} onLearn={() => { setRules(false); choose("learn"); }} />}
 
       {ask && (

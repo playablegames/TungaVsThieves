@@ -95,6 +95,9 @@ export async function googleFirstName(): Promise<string> {
   const first = (pick ?? (u?.email ?? "").split("@")[0]).trim().split(/\s+/)[0] ?? "";
   return [...first].slice(0, 12).join("");
 }
+/** Instagram, Facebook, TikTok, Snapchat … built-in browsers: Google refuses sign-in there (403 disallowed_useragent) */
+export const inAppBrowser = () =>
+  typeof navigator !== "undefined" && /Instagram|FBAN|FBAV|FB_IAB|Snapchat|musical_ly|BytedanceWebview|TikTok|Line\//i.test(navigator.userAgent);
 /** `back`: where Google returns to (default: the points sheet). SIGN-IN REQUIRED (owner 2026-12-01) returns to "/?go=bots" etc. */
 export const signInWithGoogle = (back = "/?points=1") =>
   realtime?.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}${back}` } });
