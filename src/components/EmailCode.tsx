@@ -61,6 +61,7 @@ export function EmailCode({ onSignedIn, onClose }: { onSignedIn: () => void; onC
               value={code} maxLength={10}
               onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setCode(v); if (v.length === len) void verify(v); }}
               className={`${field} text-center text-[22px] tracking-[0.4em]`} />
+            <p className="-mt-1 text-center text-[13px] text-[#747775]">Not in your inbox? Check Spam.</p>
             <button type="submit" disabled={busy || code.length < len} className={blue}>{busy ? "Checking…" : "Play"}</button>
             <button type="button" disabled={busy} onClick={() => { setSent(false); setCode(""); setError(null); }}
               className="min-h-11 text-[14px] font-medium text-[#0b57d0]">Change email or send again</button>
