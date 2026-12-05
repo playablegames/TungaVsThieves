@@ -111,6 +111,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   // CHAT (owner 2026-12-05): the open chat, the group being picked, your own seat's menu, unsent words per chat
   const [chatWith, setChatWith] = useState<ChatKey | null>(null);
   const [picking, setPicking] = useState<number[] | null>(null);
+  const [tapping, setTapping] = useState(false); // "Add members": the table is open for taps
   const [selfMenu, setSelfMenu] = useState(false);
   const [drafts, setDrafts] = useState<Record<ChatKey, string>>({});
   const [answering, setAnswering] = useState<number | null>(null); // the out-loud question you tapped to answer
@@ -295,11 +296,11 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         </div>
 
         <Centre view={view} onRoles={() => { play("tap"); setRolesOpen(true); }} />
-        <Seats players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking ?? (open || giving ? picked : [])} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} says={said}
+        <Seats players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} says={said}
           onSeat={!open && !voting && !giving && up.length === 0 ? (s) => {
             play("tap");
             // making a group: a tap adds or removes a living player
-            if (picking) { if (s !== you && view.players[s]?.alive) setPicking((x) => (x!.includes(s) ? x!.filter((y) => y !== s) : [...x!, s])); return; }
+            if (picking && tapping) { if (s !== you && view.players[s]?.alive) setPicking((x) => (x!.includes(s) ? x!.filter((y) => y !== s) : [...x!, s])); return; }
             if (view.phase.kind === "over") { setBox(s); return; }
             if (s === you) { openChat(null); setSelfMenu(true); setChatAt(decision); return; } // your own seat: everyone or a group
             if (me?.alive && view.players[s]?.alive) openChat(personKey(s)); else setBox(s);
@@ -424,16 +425,18 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
               ask={preset ? (preset === "role" ? "They ask: what is your role?" : "They ask: do you have a Stone?") : null}
               onSend={send} draft={drafts[k] ?? ""} setDraft={(x) => setDrafts((d) => ({ ...d, [k]: x }))}
               onMore={voice && p !== null && !bots.includes(p) ? () => { setWho(p); openChat(null); } : null}
-              onGroup={p !== null && me?.alive && view.players[p]?.alive ? () => { openChat(null); setPicking([p]); } : null}
+              onGroup={!me?.alive ? null : p !== null ? (view.players[p]?.alive ? () => { openChat(null); setPicking([p]); setTapping(false); } : null)
+                : () => { const m = membersOf(k).filter((x) => x !== you); openChat(null); setPicking(m); setTapping(true); }}
               onClose={() => { if (preset && asked) setSkipped((x) => [...x, asked.n]); openChat(null); }} />
           );
         })()}
         {selfMenu && chatWith === null && (decision === "" || decision === chatAt) && !open && !giving && (
           <SelfPanel lift={lift} tags={mine(you)} onTag={(x) => tag(you, x)} canGroup={Boolean(me?.alive) && view.players.filter((q) => q.alive && q.seat !== you).length >= 2}
-            onEveryone={() => openChat("all")} onGroup={() => { setSelfMenu(false); setPicking([]); }} onClose={() => setSelfMenu(false)} />
+            onEveryone={() => openChat("all")} onGroup={() => { setSelfMenu(false); setPicking([]); setTapping(false); }} onClose={() => setSelfMenu(false)} />
         )}
         {picking && !voting && !open && !giving && (
-          <GroupPickPanel view={view} picked={picking} onClose={() => setPicking(null)}
+          <GroupPickPanel view={view} picked={picking} tapping={tapping} onAdd={() => setTapping(true)} onDone={() => setTapping(false)}
+            onClose={() => { setPicking(null); setTapping(false); }}
             onStart={() => { const k = groupKey([you, ...picking]); openChat(k); }} />
         )}
         {giving && <GiftPanel view={view} picked={picked} setPicked={setPicked} onMove={(m) => { play("tap"); onMove(m); }} />}

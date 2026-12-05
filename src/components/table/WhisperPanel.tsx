@@ -9,6 +9,7 @@
 // Bots read the words (src/rules/words.ts).
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { play } from "@/lib/sfx";
+import { CHAT_MAX, typingText } from "@/lib/chatText";
 import type { Talk } from "@/rules/game";
 import type { TableView } from "@/server/game";
 import { H, HAND_TOP } from "./layout";
@@ -54,7 +55,7 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
     const d = e.data as D;
     out.push({ n: e.n, from: d.seat!, text: textOf(e), key, ask: d.talk?.t === "ask" ? d.talk : undefined });
   }
-  return out.slice(-60);
+  return out; // (owner 2026-12-05) each chat keeps its whole history for the game
 }
 
 /** the newest chat line you can read, from anyone (yours too) */
@@ -228,7 +229,7 @@ export function ChatPanel({ view, chat, lift, tags, onTag, onSend, onClose, onMo
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate font-[family-name:var(--font-cinzel)] text-[15px] font-bold tracking-[1px] text-[#f7bb1f]">{chatTitle(view, chat)}</p>
         {onMore && <button onClick={() => { play("tap"); onMore(); }} className="h-9 shrink-0 px-1 text-[11px] text-[#ffe7a68c] active:underline">Mute · Report</button>}
-        {onGroup && <button onClick={() => { play("tap"); onGroup(); }} aria-label="Make a group with them"
+        {onGroup && <button onClick={() => { play("tap"); onGroup(); }} aria-label={chat.startsWith("g:") ? "Add members (a new group)" : "Make a group with them"}
           className={`h-9 shrink-0 rounded-full bg-[#0a1838] px-3 text-[13px] font-semibold text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.45)] ${press}`}>👥+</button>}
         <X onClose={onClose} />
       </div>
@@ -260,7 +261,7 @@ export function ChatPanel({ view, chat, lift, tags, onTag, onSend, onClose, onMo
         </div>
       )}
       <form className="flex h-[44px] shrink-0 gap-2" onSubmit={(ev) => { ev.preventDefault(); void send(); }}>
-        <input value={draft} onChange={(ev) => setDraft(ev.target.value)} maxLength={120} enterKeyHint="send" disabled={!onSend}
+        <input value={draft} onChange={(ev) => setDraft(typingText(ev.target.value))} maxLength={CHAT_MAX} enterKeyHint="send" disabled={!onSend}
           placeholder={hint} aria-label={hint}
           className="min-w-0 flex-1 rounded-xl bg-[#0a1838] px-3 text-[16px] text-white outline-none shadow-[inset_0_0_0_1.5px_rgba(247,187,31,.45)] placeholder:text-[#ffe7a659] focus:shadow-[inset_0_0_0_2px_#f7bb1f] disabled:opacity-60" />
         <button disabled={!draft.trim() || busy || !onSend} aria-label="Send" className={`grid w-[48px] place-items-center rounded-xl ${gold} ${press}`}>
@@ -297,25 +298,42 @@ export function SelfPanel({ lift, tags, onTag, onEveryone, onGroup, onClose, can
   );
 }
 
-/** MAKING A GROUP: tap players on the table (they glow), then Start */
-export function GroupPickPanel({ view, picked, onStart, onClose }: {
-  view: TableView; picked: number[]; onStart: () => void; onClose: () => void;
+/** MAKING A GROUP (owner 2026-12-05: "a button saying Add members, then a prompt to tap members to add"):
+ *  step 1 — the New group panel: who is in it, [+ Add members], [Start group chat]
+ *  step 2 — Add members: a small prompt at the bottom, the table free to tap (picked seats glow), [Done] */
+export function GroupPickPanel({ view, picked, tapping, onAdd, onDone, onStart, onClose }: {
+  view: TableView; picked: number[]; tapping: boolean;
+  onAdd: () => void; onDone: () => void; onStart: () => void; onClose: () => void;
 }) {
   const names = picked.map((s) => short(view, s));
   const ok = picked.length >= 2 && picked.length <= GROUP_MAX;
-  return (
-    <div role="dialog" aria-label="Make a group"
-      className="tt-fade absolute inset-x-2 bottom-1.5 z-[12] flex flex-col gap-2 rounded-[18px] px-3 pb-[max(10px,env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-12px_30px_rgba(0,0,0,.6),inset_0_0_0_1.5px_rgba(247,187,31,.75)]"
-      style={{ ...panelBg, top: PANEL_TOP + 40 }}>
+  const frame = "tt-fade absolute inset-x-2 bottom-1.5 z-[12] flex flex-col gap-2 rounded-[18px] px-3 pb-[max(10px,env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-12px_30px_rgba(0,0,0,.6),inset_0_0_0_1.5px_rgba(247,187,31,.75)]";
+  if (tapping) return (
+    <div role="dialog" aria-label="Add members" className={frame} style={panelBg}>
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 truncate font-[family-name:var(--font-cinzel)] text-[15px] font-bold tracking-[1px] text-[#f7bb1f]">👥 New group</p>
-        <X onClose={onClose} />
+        <p className="min-w-0 flex-1 text-[15px] font-bold text-[#f7bb1f]">Tap players to add</p>
+        <button onClick={() => { play("tap"); onDone(); }} className={`h-10 shrink-0 rounded-xl px-5 text-[15px] font-bold ${gold} ${press}`}>Done</button>
       </div>
-      <p className="min-h-[38px] text-center text-[14px] leading-snug text-white">
-        {names.length ? names.join(", ") : <span className="text-[#ffe7a68c]">Tap players on the table</span>}
-      </p>
-      <p className="text-center text-[11px] text-[#ffe7a68c]">{picked.length > GROUP_MAX ? `At most ${GROUP_MAX} players` : "Pick 2 to 5 players · tap again to remove"}</p>
-      <button onClick={() => { play("tap"); onStart(); }} disabled={!ok} className={`mt-auto h-12 rounded-2xl text-[16px] font-bold ${gold} ${press}`}>Start group chat</button>
+      <p className="truncate text-[13px] text-white/90">{names.length ? names.join(", ") : <span className="text-[#ffe7a68c]">Nobody yet · tap again to remove</span>}</p>
+      {picked.length > GROUP_MAX && <p className="text-[11.5px] font-semibold text-[#ff8a7a]">At most {GROUP_MAX} players</p>}
     </div>
+  );
+  return (
+    <>
+      <div className="absolute inset-0 z-[11]" onClick={() => { play("tap"); onClose(); }} aria-hidden />
+      <div role="dialog" aria-label="New group" className={frame} style={{ ...panelBg, top: PANEL_TOP }}>
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate font-[family-name:var(--font-cinzel)] text-[15px] font-bold tracking-[1px] text-[#f7bb1f]">👥 New group</p>
+          <X onClose={onClose} />
+        </div>
+        <div className="flex flex-1 flex-col items-center justify-center gap-1 rounded-xl bg-[#020a1e]/60 px-3">
+          <p className="text-center text-[14px] leading-snug text-white">{names.length ? `You, ${names.join(", ")}` : "Only you so far"}</p>
+          <p className="text-[11.5px] text-[#ffe7a68c]">{picked.length > GROUP_MAX ? `At most ${GROUP_MAX} players` : "2 to 5 players"}</p>
+        </div>
+        <button onClick={() => { play("tap"); onAdd(); }}
+          className={`h-11 rounded-2xl bg-[#0a1838] text-[15px] font-bold text-[#ffe7a6] shadow-[inset_0_0_0_1.5px_rgba(247,187,31,.6)] ${press}`}>+ Add members</button>
+        <button onClick={() => { play("tap"); onStart(); }} disabled={!ok} className={`h-12 rounded-2xl text-[16px] font-bold ${gold} ${press}`}>Start group chat</button>
+      </div>
+    </>
   );
 }

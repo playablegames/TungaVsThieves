@@ -13,6 +13,7 @@ import { awardTable, claimSeat } from "./points";
 import { NAME_MAX } from "@/lib/names";
 import { filmFor } from "@/components/table/films";
 import { readWords, wordsContext } from "@/rules/words";
+import { cleanText } from "@/lib/chatText";
 import { ACTIONS, closeVoteNow, move, newGame, RuleError, TABLE, tell, timeoutMove, view, waitingOn, type Move, type State } from "@/rules/game";
 
 export class HttpError extends Error {
@@ -559,7 +560,7 @@ const lastChat = new Map<string, number>();
 export async function chat(code: string, token: string | null, text: unknown) {
   const row = await load(code);
   const at = seatOf(row, token);
-  const t = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  const t = cleanText(text); // (owner 2026-12-05) text only, 80 letters
   if (!t) throw new HttpError(400, "Empty message");
   const key = `${row.code}:${at}`, now = Date.now();
   if (now - (lastChat.get(key) ?? 0) < chatLimit.gapMs) throw new HttpError(429, "Slow down — one message every 2 seconds");
@@ -582,14 +583,14 @@ export async function chat(code: string, token: string | null, text: unknown) {
  *  (owner 2026-12-03) Online, whisper to ANY player, not only the one beside you ("in real game I agree but not here"),
  *  and to bots too: the words are read by src/rules/words.ts and the bot hears them as `talks`. */
 export async function whisper(code: string, token: string | null, to: unknown, text: unknown) {
-  const t = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  const t = cleanText(text); // (owner 2026-12-05) text only, 80 letters
   if (!t) throw new HttpError(400, "Empty message");
   await mutate(code, (row) => {
     const s = row.state;
     if (!s || s.phase.kind === "over") throw new HttpError(409, "The game isn't on");
     const at = seatOf(row, token), seat = Number(to);
     const key = `${row.code}:${at}`, now = Date.now();
-    if (now - (lastChat.get(key) ?? 0) < chatLimit.gapMs / 2) throw new HttpError(429, "Slow down");
+    if (now - (lastChat.get(key) ?? 0) < chatLimit.gapMs) throw new HttpError(429, "Slow down — one message every 2 seconds");
     lastChat.set(key, now);
     // GROUP CHAT (owner 2026-12-05): `to` = the other members. Works like a whisper: the words go only to the group,
     // the table sees THAT they talk (a public whisper_seen naming everyone), never what. 2-5 others; you must be in the

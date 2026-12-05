@@ -41,3 +41,14 @@ describe("chat (owner 2026-12-05)", () => {
     expect(chatLines(game, "all").map((l) => l.text)).toEqual(["I have the Bhadra Stone."]);
   });
 });
+
+import { cleanText, typingText } from "@/lib/chatText";
+describe("chat text (owner 2026-12-05): text only, 80 letters", () => {
+  it("drops emoji and symbols, keeps Hinglish and Hindi", () => {
+    expect(cleanText("  Tinku 😂😂 is   lying!! 🔥 ")).toBe("Tinku is lying!!");
+    expect(cleanText("tera stone kahan hai? मैं किसान")).toBe("tera stone kahan hai? मैं किसान");
+    expect(cleanText("😂🔥")).toBe("");
+    expect(cleanText("a".repeat(200))).toHaveLength(80);
+    expect(typingText("hi 👋 ")).toBe("hi  ");
+  });
+});
