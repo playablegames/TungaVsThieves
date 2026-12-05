@@ -287,4 +287,34 @@ describe("whisper (owner 2026-11-22: chat is for coordination and scheming)", ()
     await fails(whisper(code, a, seat(a), "hi"), 422); // chat is always with one other player (owner 2026-11-22)
     await fails(whisper(code, a, seat(b), "   "), 400);
   });
+  it("GROUPS (owner 2026-12-05) work like whispers: members read, the table sees who, 2-5 others", async () => {
+    const { code, token: a } = await createRoom("Asha");
+    const { token: b } = await joinRoom(code, "Vik");
+    const { token: c } = await joinRoom(code, "Om");
+    const { token: d } = await joinRoom(code, "Zoya");
+    await addBot(code, a, 1);
+    await startGame(code, a);
+    const r = await row(code);
+    const seat = (t: string) => r.lobby.findIndex((p) => p.token === t);
+    const bot = r.lobby.findIndex((p) => p.bot);
+    await whisper(code, a, [seat(b), bot], "Om is lying, I am Teacher");
+    const words = async (t: string) => (await getState(code, t, 0)).view!.events.filter((e) => e.type === "whisper").map((e) => e.msg);
+    expect(await words(a)).toEqual(["Om is lying, I am Teacher"]);
+    expect(await words(b)).toEqual(["Om is lying, I am Teacher"]);
+    expect(await words(c)).toEqual([]);
+    expect(await words(d)).toEqual([]);
+    const seen = (await getState(code, c, 0)).view!.events.filter((e) => e.type === "whisper_seen");
+    expect(seen).toHaveLength(1);
+    expect(seen[0].msg).not.toContain("Teacher");
+    expect((seen[0].data as { group: number[] }).group).toEqual([seat(a), seat(b), bot].sort((x, y) => x - y));
+    // the bot in the group hears what the words meant
+    const ev = (await row(code)).state!.events.findLast((e) => e.type === "whisper")!;
+    expect((ev.data as { talks?: unknown[] }).talks?.length).toBeGreaterThan(0);
+    await checkNoLeak(code);
+    await fails(whisper(code, a, [seat(b)], "hi"), 422);                                 // one other = a whisper
+    await fails(whisper(code, a, [seat(b), seat(a)], "hi"), 422);                        // you don't count
+    await fails(whisper(code, a, [seat(b), 99], "hi"), 422);                             // no such seat
+    await whisper(code, b, [seat(a), bot], "ok");                                         // a member answers the same group
+    expect(await words(a)).toEqual(["Om is lying, I am Teacher", "ok"]);
+  });
 });

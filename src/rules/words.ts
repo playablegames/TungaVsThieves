@@ -393,9 +393,9 @@ export function readWords(text: string, ctx: WordsContext): Talk[] {
 // ------------------------------------------------------------------ from a game in progress
 /** the talk in one log event, as `seat` would have heard it (out loud, or whispered to them) */
 function talksIn(e: State["events"][number], listener: number): { from: number; talks: Talk[] } | null {
-  const d = (e.data ?? {}) as { seat?: number; to?: number; talk?: Talk; talks?: Talk[] };
+  const d = (e.data ?? {}) as { seat?: number; to?: number; group?: number[]; talk?: Talk; talks?: Talk[] };
   if (typeof d.seat !== "number") return null;
-  const heard = e.type === "say" || e.type === "heard" || (e.type === "whisper" && (d.to === listener || d.seat === listener));
+  const heard = e.type === "say" || e.type === "heard" || (e.type === "whisper" && (d.to === listener || d.seat === listener || Boolean(d.group?.includes(listener))));
   if (!heard) return null;
   const talks = d.talks ?? (d.talk ? [d.talk] : []);
   return talks.length ? { from: d.seat, talks } : null;

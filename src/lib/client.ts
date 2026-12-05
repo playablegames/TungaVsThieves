@@ -62,7 +62,7 @@ export const api = {
   /** host: mute / unmute a player for everyone (2026-10-14) */
   mute: (code: string, token: string, seat: number, muted: boolean) =>
     call(`/api/games/${code}/mute`, { method: "POST", token, body: JSON.stringify({ seat, muted }) }),
-  whisper: (code: string, token: string, to: number, text: string) =>
+  whisper: (code: string, token: string, to: number | number[], text: string) =>
     call(`/api/games/${code}/whisper`, { method: "POST", token, body: JSON.stringify({ to, text }) }),
   /** (2026-11-23) a ready-made whisper — a role or your Stones — to the player beside you, bots included */
   tell: (code: string, token: string, to: number, talk: Talk) =>
@@ -230,7 +230,7 @@ export function useGame(code: string) {
     try { await api.chat(code, token, text); await refresh(); return true; } catch (e) { setError((e as Error).message); return false; }
   }, [code, token, refresh]);
 
-  const whisper = useCallback(async (to: number, text: string) => {
+  const whisper = useCallback(async (to: number | number[], text: string) => {
     if (!token) return false;
     try { await api.whisper(code, token, to, text); await refresh(); return true; } catch (e) { setError((e as Error).message); return false; }
   }, [code, token, refresh]);

@@ -11,6 +11,7 @@
 //   ?phase=over     the end screen (a thief holds a Stone, one player is out); ?win=V for a village win
 //   ?box=3        open the tap-a-player box on seat 3 (Chat + tags)
 //   ?ask=role     the player after you asks your role out loud (&priv=1 by whisper; ask=stone: your Stones)
+//   ?chat=1       sample chat: whispers to you, a group, table talk (your own messages are added as you send)
 //   ?phone=1      show it inside a true 442×884 phone frame (headless Chrome can't make a window that narrow)
 import { notFound, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -115,6 +116,20 @@ export default function DevTable() {
     }, 1000);
     return () => clearTimeout(id);
   }, [demo, n, start.you]);
+  // (2026-12-05) chat preview: what you send is added here (the real server does it online)
+  const [said, setSaid] = useState<TableView["events"]>(() => {
+    if (!q.get("chat")) return [];
+    const A = (start.you + 1) % n, B = (start.you + 3) % n, C = (start.you + 5) % n, nm = (x: number) => start.s.players[x].name;
+    return [
+      { n: 90001, to: "all", type: "say", msg: `${nm(B)}: I have the Bhadra Stone.`, data: { seat: B } },
+      { n: 90002, to: "all", type: "whisper", msg: "do you have a Stone?", data: { seat: A, to: start.you } },
+      { n: 90003, to: "all", type: "whisper", msg: "vote Golu, he has Teer Kaman", data: { seat: C, group: [start.you, A, C].sort((x, y) => x - y) } },
+      { n: 90004, to: "all", type: "whisper", msg: "I am Kisaan.", data: { seat: A, to: start.you } },
+      { n: 90005, to: "all", type: "say", msg: `${nm(C)}: ${nm(A)} is a thief!`, data: { seat: C } },
+    ];
+  });
+  const add = (e: Omit<TableView["events"][number], "n">) => { setSaid((x) => [...x, { ...e, n: 90100 + x.length } as TableView["events"][number]]); return Promise.resolve(true); };
+  const withChat = (v: TableView): TableView => ({ ...v, events: [...v.events, ...said] });
   if (q.get("phone")) {
     const inner = new URLSearchParams(q); inner.delete("phone");
     return <iframe src={`/dev/table?${inner}`} width={442} height={884} className="fixed left-0 top-0 border-0" title="table" />;
@@ -123,8 +138,9 @@ export default function DevTable() {
   const end = s.phase.kind === "over" ? <EndSheet view={view(s, start.you) as TableView} host hostName="" next={null} busy={false} error={null} onAgain={() => {}} onFollow={() => {}} /> : null;
   return (
     <>
-    <Table view={tally ? { ...(view(s, start.you) as TableView), events: [...(view(s, start.you) as TableView).events, tally] } : view(s, start.you) as TableView} deadline={deadline} now={now} initialOpen={open} initialBox={q.get("box") ? Number(q.get("box")) : null}
-      onWhisper={async () => true} onTell={async (to, talk) => { try { setS((x) => tell(x, start.you, to, talk)); } catch (e) { alert((e as Error).message); } return true; }}
+    <Table view={withChat(tally ? { ...(view(s, start.you) as TableView), events: [...(view(s, start.you) as TableView).events, tally] } : view(s, start.you) as TableView)} deadline={deadline} now={now} initialOpen={open} initialBox={q.get("box") ? Number(q.get("box")) : null}
+      onWhisper={(to, text) => add({ to: "all", type: "whisper", msg: text, data: Array.isArray(to) ? { seat: start.you, group: [start.you, ...to].sort((x, y) => x - y) } : { seat: start.you, to } })}
+      onChat={(text) => add({ to: "all", type: "say", msg: `${start.s.players[start.you].name}: ${text}`, data: { seat: start.you } })} onTell={async (to, talk) => { try { setS((x) => tell(x, start.you, to, talk)); } catch (e) { alert((e as Error).message); } return true; }}
       onMove={(m) => { try { setS(move(s, start.you, m)); } catch (e) { alert((e as Error).message); } }} />
     {end}
     </>

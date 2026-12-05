@@ -356,7 +356,8 @@ export class Brain {
             const k = d.talk as Talk;
             if (k.t === "ask") { this.played.add(`asked:${k.what}:${k.target}`); this.played.add(`askq:${this.atRound}`); }
           }
-          else if ((d.talk || d.talks) && d.to === this.seat && typeof actor === "number") {
+          // (owner 2026-12-05) a GROUP chat I'm in is heard like a whisper to me; a question there I answer privately
+          else if ((d.talk || d.talks) && (d.to === this.seat || (Array.isArray(d.group) && (d.group as number[]).includes(this.seat))) && typeof actor === "number") {
             // (2026-12-03) a typed whisper arrives as `talks` (what src/rules/words.ts understood), a ready-made one as `talk`
             this.hearingPrivate = true;
             for (const k of (d.talks as Talk[] | undefined) ?? [d.talk as Talk]) {
