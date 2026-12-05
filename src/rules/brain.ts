@@ -659,6 +659,28 @@ export class Brain {
     const me = this.me(s);
     if (!me.alive) return;
     const once = (key: string, t: Talk) => { if (this.played.has(key)) return false; this.played.add(key); this.out.push(t); return true; };
+    // (owner 2026-12-05, game HBNPU: Chintu's Kundli found Tinku = Daku in the last round and it never said so; Tinku
+    // then framed Chintu as "Chor" and the table voted Chintu out) THE LAST ROUND IS TIME SENSITIVE: a villager says every
+    // SURE thief it knows out loud, and calls out a fake Kundli about itself. Checked against the log (rebuild-safe).
+    if (mine === "V" && s.round >= s.rounds) {
+      const saidAbout = (x: number, t: Talk["t"]) => s.events.some((e) => {
+        const d = e.data as { seat?: number; talk?: Talk } | undefined;
+        return e.type === "say" && d?.seat === this.seat && d.talk?.t === t && (d.talk as { target?: number }).target === x;
+      });
+      for (const [k, role] of Object.entries(this.known)) {
+        const x = Number(k);
+        if (x === this.seat || !s.players[x]?.alive || sideOf(role) !== "T" || saidAbout(x, "saw_role")) continue;
+        this.out.push({ t: "saw_role", target: x, role });
+      }
+      for (const e of s.events) {
+        const d = e.data as { seat?: number; talk?: Talk } | undefined;
+        const k = d?.talk;
+        if (e.type !== "say" || typeof d?.seat !== "number" || d.seat === this.seat || !s.players[d.seat]?.alive) continue;
+        if (k?.t !== "saw_role" || k.target !== this.seat || sideOf(k.role) !== "T") continue;
+        // they "saw" me as a thief: I know it's a lie. Name them (unless my Kundli line above already did)
+        if (!saidAbout(d.seat, "accuse") && !(this.known[d.seat] && sideOf(this.known[d.seat]) === "T")) this.out.push({ t: "accuse", target: d.seat });
+      }
+    }
     // (2026-12-01) the second half of a call-out: someone claimed MY role, I said mine, now I name them — until I have
     for (const x of this.liars) {
       if (!this.played.has(`callout:${x}`) || !s.players[x]?.alive) continue;
@@ -1254,6 +1276,8 @@ export { TABLE as BOT_TABLE } from "./game";
 /** who gets the one line (owner 2026-11-23): answering about yourself 3 · hitting back at whoever accused you 2 ·
  *  news about someone else 1 · a reaction 0 */
 export function talkPriority(s: State, seat: number, t: Talk): number {
+  // (owner 2026-12-05) the last round: a Kundli naming a thief is the most urgent thing anyone can say
+  if (t.t === "saw_role" && s.round >= s.rounds && sideOf(t.role) === "T") return 4;
   if (t.t === "claim" || (t.t === "stone" && t.target === seat)) return 3;
   if (t.t === "react") return 0;
   if (t.t === "accuse") {

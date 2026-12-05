@@ -33,3 +33,7 @@
 @keyframes tt-flip-card { 0% { transform: scaleX(1); } 50% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
 .tt-flip img { animation: tt-flip-card 700ms ease-in-out both; }
 @media (prefers-reduced-motion: reduce) { .tt-flip img { animation: none; } }
+
+/* CHAT BUBBLES row (owner 2026-12-05): scrolls sideways, no bar */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
