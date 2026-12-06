@@ -54,7 +54,8 @@ export type Line = { n: number; from: number; text: string; key: ChatKey; ask?: 
  *  Public events only (everyone saw them); null = not a table moment. */
 export const TABLE_MOMENTS = new Set(["play", "pass", "out", "teer_kaman", "dal_badal", "round", "tie", "gift"]);
 export function tableLine(e: Ev, names: string[]): string | null {
-  if (!TABLE_MOMENTS.has(e.type)) return null;
+  // only what the WHOLE table was told: a private result (Talashi cards, Kundli role, ...) never becomes a grey line
+  if (!TABLE_MOMENTS.has(e.type) || e.to !== "all") return null;
   const d = (e.data ?? {}) as { seat?: number; target?: number; card?: Card };
   const who = typeof d.seat === "number" ? names[d.seat] ?? "" : "";
   if (e.type === "play" && d.card) return `${who} played ${CARD[d.card]?.name ?? d.card}${typeof d.target === "number" ? ` on ${names[d.target]}` : ""}`;
