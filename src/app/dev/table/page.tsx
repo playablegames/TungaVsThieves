@@ -124,8 +124,13 @@ export default function DevTable() {
       { n: 90001, to: "all", type: "say", msg: `${nm(B)}: I have the Bhadra Stone.`, data: { seat: B } },
       { n: 90002, to: "all", type: "whisper", msg: "do you have a Stone?", data: { seat: A, to: start.you } },
       { n: 90003, to: "all", type: "whisper", msg: "vote Golu, he has Teer Kaman", data: { seat: C, group: [start.you, A, C].sort((x, y) => x - y) } },
-      { n: 90004, to: "all", type: "whisper", msg: "I am Kisaan.", data: { seat: A, to: start.you } },
-      { n: 90005, to: "all", type: "say", msg: `${nm(C)}: ${nm(A)} is a thief!`, data: { seat: C } },
+      // (2026-12-06) table moments between the messages: grey lines in every chat
+      { n: 90004, to: "all", type: "play", msg: `${nm(C)} plays TALASHI on ${nm(B)}.`, data: { seat: C, target: B, card: "TALASHI" } },
+      { n: 90005, to: "all", type: "whisper", msg: `I found a Stone on ${nm(B)}`, data: { seat: C, group: [start.you, A, C].sort((x, y) => x - y) } },
+      { n: 90006, to: "all", type: "pass", msg: `${nm(C)} passes 3 cards face down.`, data: { seat: C } },
+      { n: 90007, to: "all", type: "whisper", msg: "I am Kisaan.", data: { seat: A, to: start.you } },
+      { n: 90008, to: "all", type: "play", msg: `${nm(A)} plays KUNDLI on ${nm(B)}.`, data: { seat: A, target: B, card: "KUNDLI" } },
+      { n: 90009, to: "all", type: "say", msg: `${nm(C)}: ${nm(A)} is a thief!`, data: { seat: C } },
     ];
   });
   const add = (e: Omit<TableView["events"][number], "n">) => { setSaid((x) => [...x, { ...e, n: 90100 + x.length } as TableView["events"][number]]); return Promise.resolve(true); };

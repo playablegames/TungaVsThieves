@@ -2,6 +2,8 @@
 // Never the draw deck or the pile.
 import type { TableView } from "@/server/game";
 import { CY, W } from "./layout";
+import { CARD } from "@/lib/cards";
+import type { Card } from "@/rules/game";
 
 type View = TableView;
 type Ev = View["events"][number];
@@ -11,13 +13,14 @@ export const ANNOUNCE = new Set(["play", "pass", "out", "teer_kaman", "dal_badal
 
 /** the top line — what just happened: "Shyam passed", "Asha played KUNDLI on Om" (card name in gold caps) */
 function Said({ e, names }: { e: Ev; names: string[] }) {
-  const d = (e.data ?? {}) as { seat?: number; target?: number; for?: number | null };
+  const d = (e.data ?? {}) as { seat?: number; target?: number; for?: number | null; card?: Card };
+  // (owner 2026-12-06: "clean simple updates") one plain sentence; the card name in gold
   if (e.type === "play" && typeof d.seat === "number") {
     const who = names[d.seat], on = typeof d.target === "number" ? names[d.target] : undefined;
-    const card = e.msg.slice(`${who} plays `.length).replace(/\.$/, "").replace(on ? ` on ${on}` : "", "");
-    return <>{who} played <span className="font-bold uppercase tracking-[.5px] text-[#f7bb1f]">{card}</span>{on && <> on {on}</>}</>;
+    const card = d.card ? CARD[d.card]?.name ?? d.card : e.msg.slice(`${who} plays `.length).replace(/\.$/, "").replace(on ? ` on ${on}` : "", "");
+    return <>{who} played <span className="font-bold text-[#f7bb1f]">{card}</span>{on && <> on {on}</>}</>;
   }
-  if (e.type === "pass") return <>{e.msg.replace(/ passes \d cards face down\.?$/, " passed")}</>;
+  if (e.type === "pass") return <>{e.msg.replace(/ passes (\d) cards face down\.?$/, " passed $1")}</>;
   // [3.4] open vote: the latest vote, live — "Moon → Munna"
   if (e.type === "ballot" && typeof d.seat === "number") return <>{names[d.seat]} → {typeof d.for === "number" ? names[d.for] : "no vote"}</>;
   return <>{e.msg.replace(/\.$/, "")}</>;
@@ -28,7 +31,7 @@ function next(v: View): { big: string; hint?: string; mine: boolean } {
   const ph = v.phase, nm = (s: number) => (v.players[s]?.name ?? "").toUpperCase();
   const living = v.players.filter((p) => p.alive).length;
   switch (ph.kind) {
-    case "turn": return ph.seat === v.you ? { big: "YOUR TURN", hint: "play a card or pass 3", mine: true } : { big: `${nm(ph.seat)}'S TURN`, mine: false };
+    case "turn": return ph.seat === v.you ? { big: "YOUR TURN", mine: true } : { big: `${nm(ph.seat)}'S TURN`, mine: false };
     case "pass": return ph.seat === v.you ? { big: "PASS 3 CARDS", mine: true } : { big: `${nm(ph.seat)} IS PASSING 3`, mine: false };
     case "vote": return { big: ph.final ? "FINAL VOTE" : "FAISLA · VOTE NOW", hint: `${Object.keys(ph.ballots).length} of ${living} voted`, mine: false };
     case "bhukamp": return { big: "BHUKAMP · PICK 1 CARD", mine: false };

@@ -14,6 +14,8 @@ import type { Talk } from "@/rules/game";
 import type { TableView } from "@/server/game";
 import { H, HAND_TOP } from "./layout";
 import { tagColour, type Tag } from "./ProfileBox";
+import { CARD } from "@/lib/cards";
+import type { Card } from "@/rules/game";
 
 export const REACTIONS: Tag[] = ["Villager", "Thief", "Tunga", "Bhadra"];
 export const GROUP_MAX = 5; // other players in a group
@@ -46,11 +48,29 @@ const textOf = (e: Ev) => {
   return i >= 0 ? e.msg.slice(i + 1).trim() : e.msg;
 };
 
-export type Line = { n: number; from: number; text: string; key: ChatKey; ask?: Talk };
+export type Line = { n: number; from: number; text: string; key: ChatKey; ask?: Talk; table?: true };
+
+/** (owner 2026-12-06) what happened at the table, as one plain line — the grey lines in every chat and the centre box.
+ *  Public events only (everyone saw them); null = not a table moment. */
+export const TABLE_MOMENTS = new Set(["play", "pass", "out", "teer_kaman", "dal_badal", "round", "tie", "gift"]);
+export function tableLine(e: Ev, names: string[]): string | null {
+  if (!TABLE_MOMENTS.has(e.type)) return null;
+  const d = (e.data ?? {}) as { seat?: number; target?: number; card?: Card };
+  const who = typeof d.seat === "number" ? names[d.seat] ?? "" : "";
+  if (e.type === "play" && d.card) return `${who} played ${CARD[d.card]?.name ?? d.card}${typeof d.target === "number" ? ` on ${names[d.target]}` : ""}`;
+  if (e.type === "pass") { const m = /passes (\d+) cards/.exec(e.msg); return `${who} passed ${m?.[1] ?? 3}`; }
+  if (e.type === "teer_kaman") return e.msg.replace(" shoots at ", " shot at ").replace(/: HIT\.?$/, " — hit").replace(/: MISS\.?$/, " — miss");
+  if (e.type === "dal_badal") return e.msg.replace(/^(.*?) plays Dal Badal — /, "Dal Badal — ").replace(/\.$/, "");
+  return e.msg.replace(/\.$/, "");
+}
 
 export function chatLines(view: TableView, key: ChatKey): Line[] {
   const out: Line[] = [];
+  const names = view.players.map((_, i) => short(view, i));
   for (const e of view.events) {
+    // (owner 2026-12-06) every table moment shows in every chat as a small grey line; it never counts as unread
+    const t = key !== "all" ? tableLine(e, names) : null;
+    if (t) { out.push({ n: e.n, from: -1, text: t, key, table: true }); continue; }
     if (keyOf(e, view.you) !== key) continue;
     const d = e.data as D;
     out.push({ n: e.n, from: d.seat!, text: textOf(e), key, ask: d.talk?.t === "ask" ? d.talk : undefined });
@@ -234,8 +254,13 @@ export function ChatPanel({ view, chat, lift, tags, onTag, onSend, onClose, onMo
         <X onClose={onClose} />
       </div>
       <div ref={list} className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto rounded-xl bg-[#020a1e]/60 px-2 py-2">
-        {lines.length === 0 && <p className="m-auto text-[12.5px] text-[#ffe7a666]">{chat === "all" ? "Nothing said yet" : "No messages yet"}</p>}
+        {!lines.some((l) => !l.table) && <p className="m-auto text-[12.5px] text-[#ffe7a666]">{chat === "all" ? "Nothing said yet" : "No messages yet"}</p>}
         {lines.map((l) => {
+          if (l.table) return (
+            <div key={l.n} className="flex items-center gap-2 py-0.5 text-[11.5px] leading-tight text-white/45">
+              <span className="h-px flex-1 bg-white/15" /><span className="max-w-[85%] text-center">{l.text}</span><span className="h-px flex-1 bg-white/15" />
+            </div>
+          );
           const mine = l.from === you;
           return (
             <div key={l.n} className={`max-w-[80%] rounded-2xl px-3 py-1.5 text-[13.5px] leading-snug ${mine
