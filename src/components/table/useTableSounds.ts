@@ -6,18 +6,12 @@ import { useEffect, useRef } from "react";
 import { playSting, setMood, startMusicOnFirstTap, stopMusic } from "@/lib/music";
 import { play, unlockOnFirstTap } from "@/lib/sfx";
 import type { TableView } from "@/server/game";
-import { filmPlaysSound } from "./films";
 
 type Ev = TableView["events"][number];
 
-/** the sound for one event, if it has one */
-export function soundFor(e: Ev, you: number, films = true) {
+/** the sound for one event, if it has one (2026-12-06: no films any more — the table plays every sound itself) */
+export function soundFor(e: Ev, you: number, _films = false) { // eslint-disable-line @typescript-eslint/no-unused-vars
   const d = e.data ?? {};
-  // a moment with a film: the film plays its sounds on cue (src/lib/filmCues.ts) — only the end's music changes here
-  if (films && filmPlaysSound(e)) {
-    if (e.type === "over") { setMood("silent"); const me = (d.players as { seat: number; side: string }[] | undefined)?.find((p) => p.seat === you); void playSting(!!me && me.side === d.winner); }
-    return;
-  }
   switch (e.type) {
     case "play":
       play("whoosh");

@@ -12,7 +12,7 @@ import { report } from "@/lib/report";
 import { Table, type VoiceControls } from "./Table";
 import { WaitingRoom } from "./WaitingRoom";
 import { EndSheet } from "./EndSheet";
-import { useFilmPlaying } from "./FilmLayer";
+import { useMomentShowing } from "./Spotlight";
 import { countGame } from "@/lib/experience";
 
 export function TableScreen({ code }: { code: string }) {
@@ -104,7 +104,7 @@ function EndScreen({ code, token, state }: { code: string; token: string; state:
   const [err, setErr] = useState<string | null>(null);
   const goTo = (next: string) => { saveToken(next, token); router.push(`/g/${next}`); };
   // the winner film plays first: wait a moment for the films to queue, then until none is on screen
-  const film = useFilmPlaying();
+  const film = useMomentShowing();
   const [settled, setSettled] = useState(false);
   useEffect(() => { countGame(code.toUpperCase()); }, [code]); // one more finished game on this phone (step 5)
   useEffect(() => { const t = setTimeout(() => setSettled(true), 800); return () => clearTimeout(t); }, []);

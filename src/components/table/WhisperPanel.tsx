@@ -34,7 +34,9 @@ type D = { seat?: number; to?: number; group?: number[]; talk?: Talk };
 export function keyOf(e: Ev, you: number): ChatKey | null {
   const d = (e.data ?? {}) as D;
   if (typeof d.seat !== "number" || !e.msg) return null;
-  if (e.type === "say" || e.type === "chat") return "all";
+  // (owner 2026-12-06: "there's no everyone bubble") a to-all message lands in YOUR chat with the one who said it;
+  // your own to-all lines live under "all" (your seat → Say to everyone) and show in your chats too (chatLines)
+  if (e.type === "say" || e.type === "chat") return d.seat === you ? "all" : personKey(d.seat);
   if (e.type !== "whisper") return null;
   if (Array.isArray(d.group)) return d.group.includes(you) ? groupKey(d.group) : null;
   if (d.seat === you && typeof d.to === "number") return personKey(d.to);
@@ -48,7 +50,7 @@ const textOf = (e: Ev) => {
   return i >= 0 ? e.msg.slice(i + 1).trim() : e.msg;
 };
 
-export type Line = { n: number; from: number; text: string; key: ChatKey; ask?: Talk; table?: true };
+export type Line = { n: number; from: number; text: string; key: ChatKey; ask?: Talk; table?: true; toAll?: true };
 
 /** (owner 2026-12-06) what happened at the table, as one plain line — the grey lines in every chat and the centre box.
  *  Public events only (everyone saw them); null = not a table moment. */
@@ -72,9 +74,12 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
     // (owner 2026-12-06) every table moment shows in every chat as a small grey line; it never counts as unread
     const t = key !== "all" ? tableLine(e, names) : null;
     if (t) { out.push({ n: e.n, from: -1, text: t, key, table: true }); continue; }
-    if (keyOf(e, view.you) !== key) continue;
+    const k = keyOf(e, view.you);
+    const toAll = e.type === "say" || e.type === "chat";
+    // your own to-all words belong to every conversation you have (everyone heard them)
+    if (k !== key && !(k === "all" && key !== "all" && toAll)) continue;
     const d = e.data as D;
-    out.push({ n: e.n, from: d.seat!, text: textOf(e), key, ask: d.talk?.t === "ask" ? d.talk : undefined });
+    out.push({ n: e.n, from: d.seat!, text: textOf(e), key, ask: d.talk?.t === "ask" ? d.talk : undefined, ...(toAll ? { toAll: true as const } : {}) });
   }
   return out; // (owner 2026-12-05) each chat keeps its whole history for the game
 }
@@ -188,23 +193,37 @@ export function MessageLine({ view, line, unread, forYou, onTap }: {
   );
 }
 
-/** THE BUBBLES: one per private or group chat, newest first */
+/** a player's initials for a round bubble: "Babu Rao" → BR, "Kabir" → KA; 3 letters when two players would clash */
+export function initials(names: string[], seat: number): string {
+  const of = (n: string, len: number) => {
+    const w = n.replace(/\s*🤖/u, "").trim().split(/\s+/).filter(Boolean);
+    return (w.length > 1 && len === 2 ? w[0][0] + w[1][0] : w.join("").slice(0, len)).toUpperCase();
+  };
+  const two = of(names[seat] ?? "", 2);
+  const clash = names.some((n, i) => i !== seat && of(n, 2) === two);
+  return clash ? of(names[seat] ?? "", 3) : two;
+}
+
+/** THE BUBBLES (owner 2026-12-06: round, bigger, initials): one per private or group chat, newest first */
 export function ChatBubbles({ view, keys, unread, onOpen }: {
   view: TableView; keys: ChatKey[]; unread: Record<ChatKey, number>; onOpen: (k: ChatKey) => void;
 }) {
   if (!keys.length) return null;
+  const names = view.players.map((p) => p.name);
   return (
-    <div className="no-scrollbar flex gap-2 overflow-x-auto px-3 pb-1 pt-1.5" role="toolbar" aria-label="Chats">
+    <div className="no-scrollbar flex gap-2.5 overflow-x-auto px-3 pb-1 pt-1" role="toolbar" aria-label="Chats">
       {keys.map((k) => {
         const p = personOf(k);
-        const label = p !== null ? short(view, p) : `👥 ${membersOf(k).filter((s) => s !== view.you).map((s) => short(view, s)).join(", ")}`;
+        const label = p !== null ? initials(names, p) : membersOf(k).filter((s) => s !== view.you).slice(0, 3).map((s) => initials(names, s)[0]).join("·");
         const dim = p !== null && !view.players[p]?.alive;
         return (
           <button key={k} onClick={() => { play("tap"); onOpen(k); }} aria-label={`${chatTitle(view, k)}${unread[k] ? `, ${unread[k]} new` : ""}`}
-            className="relative h-8 max-w-[150px] shrink-0 rounded-full px-3 text-[13px] font-semibold text-[#ffe7a6] shadow-[inset_0_0_0_1.5px_rgba(247,187,31,.6)] transition-transform active:scale-95"
+            className="relative grid size-11 shrink-0 place-items-center rounded-full font-bold text-[#ffe7a6] shadow-[inset_0_0_0_2px_rgba(247,187,31,.75),0_4px_10px_rgba(0,0,0,.5)] transition-transform active:scale-95"
             style={{ background: p === null ? "linear-gradient(#3a2a08, #241804)" : "linear-gradient(#0d1f4a, #061538)", opacity: dim ? 0.55 : 1 }}>
-            <span className="block truncate">{label}</span>
-            {(unread[k] ?? 0) > 0 && <span className="absolute -right-1 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#e8434b] px-1 text-[11px] font-bold leading-none text-white shadow-[0_0_0_2px_#061538]">{unread[k]}</span>}
+            {p === null
+              ? <span className="flex flex-col items-center leading-none"><span className="text-[11px]">👥</span><span className="mt-0.5 text-[12px]">{label}</span></span>
+              : <span className={label.length > 2 ? "text-[13px]" : "text-[16px]"}>{label}</span>}
+            {(unread[k] ?? 0) > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#e8434b] px-1 text-[11px] font-bold leading-none text-white shadow-[0_0_0_2px_#061538]">{unread[k]}</span>}
           </button>
         );
       })}
@@ -268,6 +287,7 @@ export function ChatPanel({ view, chat, lift, tags, onTag, onSend, onClose, onMo
               ? "self-end rounded-br-md bg-gradient-to-b from-[#f7c94a] to-[#e0a020] text-[#2a1404]"
               : "self-start rounded-bl-md bg-[#0d1f4a] text-white shadow-[inset_0_0_0_1px_rgba(247,187,31,.3)]"}`}>
               {!mine && chat !== `p:${l.from}` && <p className="text-[11px] font-bold text-[#f7bb1f]">{short(view, l.from)}</p>}
+              {l.toAll && chat !== "all" && <p className={`text-[10.5px] font-semibold ${mine ? "text-[#2a1404]/70" : "text-[#ffe7a6]/70"}`}>📢 to all</p>}
               <p className="break-words">{l.text}</p>
             </div>
           );

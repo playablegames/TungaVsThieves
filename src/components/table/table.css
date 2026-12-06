@@ -37,3 +37,12 @@
 /* CHAT BUBBLES row (owner 2026-12-05): scrolls sideways, no bar */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+/* (2026-12-06) the spotlight: the played card rises over the player, flies to the target, fades */
+@keyframes tt-fly {
+  0% { opacity: 0; transform: translate(0, -10px) scale(.6); }
+  22% { opacity: 1; transform: translate(0, -34px) scale(1.05); }
+  72% { opacity: 1; transform: translate(var(--dx), calc(var(--dy) - 34px)) scale(.95); }
+  100% { opacity: 0; transform: translate(var(--dx), calc(var(--dy) - 34px)) scale(.8); }
+}
+.tt-fly { animation: tt-fly 1.6s ease-in-out forwards; }
+@media (prefers-reduced-motion: reduce) { .tt-fly { animation-duration: .01s; } }

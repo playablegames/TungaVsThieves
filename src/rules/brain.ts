@@ -11,7 +11,7 @@
 import { next } from "./rng";
 import {
   type Action, type Ballot, type Card, canDalBadal, closeVoteNow, isStone, living, type Move, move, newGame, nextLiving, type Side,
-  type State, type Talk, tkRoles, waitingOn, ask, tell, besideMe,
+  type State, type Talk, tkRoles, waitingOn, ask, tell,
 } from "./game";
 
 const THIEF_ROLES = ["Chor", "Lootera", "Gunda", "Daku"];
@@ -321,6 +321,12 @@ export class Brain {
             // "no Stone" either way — it wants the Stone for itself
             if (mine === "V" && !(cards.some(isStone) && pr < 0.25 && this.skill.name !== "casual")) this.out.push({ t: "saw_cards", target: target!, cards });
             if (mine === "T" && cards.some(isStone) && next(r) < this.skill.lies) this.out.push({ t: "saw_cards", target: target!, cards: cards.filter((c) => !isStone(c)) });
+          } else if (this.tells.length < 2) {
+            // (owner 2026-12-06: "a person can whisper I found a Stone after Talashi") not said out loud: whispered to the
+            // player I trust most, anywhere at the table — a villager to a trusted villager, a thief to a known partner
+            const friend = living(s).map((q) => q.seat).filter((x) => x !== this.seat && x !== target && this.trusts(s, x))
+              .sort((a, b) => this.p(s)[a] - this.p(s)[b])[0];
+            if (friend !== undefined) this.tells.push({ to: friend, talk: { t: "saw_cards", target: target!, cards } });
           }
           break;
         }
@@ -597,7 +603,8 @@ export class Brain {
     // (owner 2026-11-22) a villager's role is NEVER named out loud (it hands the thieves a Teer Kaman name): "with the village"
     if (mine === "V") {
       // [24] a skilled villager keeps a found thief for a trusted neighbour first (the thieves can't see who knows)
-      const nb = besideMe(s.players, this.seat).filter((x) => x !== t && this.trusts(s, x));
+      // (owner 2026-12-06) bots whisper to ANY player, not only the one beside them
+      const nb = living(s).map((q) => q.seat).filter((x) => x !== this.seat && x !== t && this.trusts(s, x));
       if (theirs === "T" && nb.length && this.roll(`hold:${t}`) < this.rate("hold")) { this.tells.push({ to: nb[0], talk: { t: "saw_role", target: t, role } }); return; }
       this.out.push(theirs === "T" || TRY.includes("k") ? { t: "saw_role", target: t, role } : { t: "vouch", target: t }); return;
     }
@@ -703,7 +710,7 @@ export class Brain {
     // A villager tells its own role and the villager roles its Kundli found; a thief tells its known partners the same
     // (who it is, and the villager roles it learnt — their Teer Kaman names).
     {
-      const live = besideMe(s.players, this.seat); // whispers go left or right only
+      const live = living(s).map((q) => q.seat).filter((x) => x !== this.seat); // (owner 2026-12-06) whispers go to anyone
       // trust = clearly less suspect than an unknown seat (the prior), not near-certainty: villagers rarely get below 0.3
       const prior = this.K / Math.max(1, this.n - 1);
       const bar = TRY.includes("t") ? prior * 0.75 : this.trust(0.2); void prior;
@@ -809,7 +816,7 @@ export class Brain {
         if (!this.played.has(`asked:${what}:${x}`)) {
           this.played.add(`askq:${s.round}`); this.played.add(`asked:${what}:${x}`);
           const q: Talk = { t: "ask", target: x, what };
-          if (besideMe(s.players, this.seat).includes(x) && press < 0.7) this.tells.push({ to: x, talk: q }); else this.out.push(q);
+          if (press < 0.7) this.tells.push({ to: x, talk: q }); else this.out.push(q);
         }
       }
     }

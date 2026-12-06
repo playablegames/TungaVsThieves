@@ -11,7 +11,7 @@ import { BotTable, talkyOf, type BotSeat } from "./bots";
 import { ping, store, type ChatMessage, type GameRow, type Timers } from "./store";
 import { awardTable, claimSeat } from "./points";
 import { NAME_MAX } from "@/lib/names";
-import { filmFor } from "@/components/table/films";
+import { SPOT_MS, spotFor } from "@/components/table/spot";
 import { readWords, wordsContext } from "@/rules/words";
 import { cleanText } from "@/lib/chatText";
 import { ACTIONS, closeVoteNow, move, newGame, RuleError, TABLE, tell, timeoutMove, view, waitingOn, type Move, type State } from "@/rules/game";
@@ -109,17 +109,12 @@ function autoMove(row: GameRow, bots: BotTable, s: State, seat: number): Move {
   return isBot(row, seat) ? bots.decide(seat, s) : timeoutMove(s, seat);
 }
 
-/** FILMS HOLD THE GAME (owner 2026-11-21: "game is too fast, films are too slow"): every phone plays a film for these
- *  new public moments, so the clock and the bots wait that long first. Seconds per film (public/video), +0.5 s to land. */
-function filmSeconds(file: string) {
-  return file.startsWith("dal-badal") ? 3.5 : file.startsWith("final-vote") || file.startsWith("winner") || file === "teer-kaman-miss" ? 2.5 : 2;
-}
+/** MOMENTS HOLD THE GAME (owner 2026-11-21 "game is too fast"; 2026-12-06 the films became the on-table spotlight):
+ *  every phone lights each new public moment for SPOT_MS, so the clock and the bots wait that long first (at most 3). */
 function filmHoldMs(s: State, from: number): number {
   const events = s.events.filter((e) => e.to === "all");
-  const name = (seat: number) => s.players[seat]?.name ?? "";
-  let sec = 0;
-  for (const e of events) if (e.n >= from) { const f = filmFor(e as never, events as never, name); if (f) sec += filmSeconds(f.file) + 0.5; }
-  return Math.min(12, sec) * 1000; // the phone queues at most 4 films
+  const n = events.filter((e) => e.n >= from && spotFor(e as never, events as never)).length;
+  return Math.min(3, n) * SPOT_MS;
 }
 
 /** decisions that wait on nobody's turn (votes, Bhukamp): the server's seats answer at once */

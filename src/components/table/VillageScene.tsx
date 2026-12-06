@@ -4,26 +4,8 @@
 // bullock, the hut behind the top player. The Stones are NEVER drawn (they pass secretly). Pure SVG, no images.
 import { CY, H, HAND_TOP, R, W } from "./layout";
 
-const SIL = "#060f28";
 const CHALK = "#f3e6cc";
 const GOLD = "#f7bb1f";
-
-const STARS = [[30, 36], [70, 116], [120, 28], [160, 76], [300, 30], [330, 86], [410, 106], [200, 40], [380, 36], [96, 70], [250, 94]];
-const HUTS = [[-8, 132, 64], [52, 140, 50], [318, 136, 56], [384, 128, 64]];
-const PALMS: [number, number, number][] = [[34, 100, 10], [132, 62, -8], [360, 70, 8], [424, 104, -12]];
-const FRONDS = [[-30, 8], [-24, -4], [-12, -12], [0, -14], [12, -12], [24, -4], [30, 8], [-18, 14], [18, 14]];
-const GROUND = 170;
-
-function Palm({ x, h, lean }: { x: number; h: number; lean: number }) {
-  const tx = x + lean, ty = GROUND - h;
-  return (
-    <g stroke={SIL} fill="none" strokeLinecap="round">
-      <path d={`M${x} ${GROUND} Q${x + lean * 0.2} ${GROUND - h * 0.5} ${tx} ${ty}`} strokeWidth={4.5} />
-      {FRONDS.map(([dx, dy], i) => <path key={i} d={`M${tx} ${ty} Q${tx + dx * 0.55} ${ty + dy - 10} ${tx + dx} ${ty + dy + 6}`} strokeWidth={3} />)}
-      <circle cx={tx} cy={ty + 3} r={3.4} fill={SIL} stroke="none" />
-    </g>
-  );
-}
 
 function Dancer({ i, n }: { i: number; n: number }) {
   return (
@@ -54,23 +36,9 @@ export function VillageScene() {
           <stop offset="0" stopColor="#ff9628" stopOpacity=".24" /><stop offset=".55" stopColor="#ff781e" stopOpacity=".07" /><stop offset="1" stopColor="#ff781e" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <rect width={W} height={H} fill="url(#tt-sky)" />
-      <rect width={W} height={H} fill="url(#tt-fire)" />
-
-      {STARS.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={i % 3 ? 0.9 : 1.3} fill="#fff" opacity={0.6} />)}
-      <circle cx={334} cy={52} r={34} fill="url(#tt-halo)" opacity={0.2} />
-      <circle cx={334} cy={52} r={15} fill="#fff3cf" />
-      <circle cx={328} cy={49} r={2.4} fill="#e9dcb4" /><circle cx={339} cy={57} r={1.6} fill="#e9dcb4" />
-
-      {PALMS.map(([x, h, lean]) => <Palm key={x} x={x} h={h} lean={lean} />)}
-      {HUTS.map(([x, y, w]) => (
-        <g key={x}>
-          <path d={`M${x - 5} ${y} L${x + w / 2} ${y - 22} L${x + w + 5} ${y} Z`} fill={SIL} />
-          <rect x={x + 4} y={y} width={w - 8} height={GROUND + 2 - y} fill={SIL} />
-          <rect x={x + w / 2 - 5} y={y + 10} width={10} height={12} rx={1} fill="#ffb347" opacity={0.9} filter="url(#tt-glow)" />
-        </g>
-      ))}
-      <rect x={0} y={GROUND} width={W} height={4} fill={SIL} />
+      {/* (owner 2026-12-06: "I hate that profiles are floating in air") the courtyard seen from ABOVE: mud ground, hut
+          roofs and palms only round the edges, no sky — the players sit on the ground (Seats draws a mat under each) */}
+      <image href="/art/courtyard.webp" width={W} height={H} preserveAspectRatio="xMidYMid slice" />
 
       <circle cx={W / 2} cy={CY} r={R} fill="url(#tt-dusk)" stroke={GOLD} strokeOpacity={0.7} strokeWidth={2} />
       <circle cx={W / 2} cy={CY} r={R - 6} fill="none" stroke={CHALK} strokeOpacity={0.35} />

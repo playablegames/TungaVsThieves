@@ -10,8 +10,12 @@ import { W, seatSpot } from "./layout";
 
 export interface SeatInfo { seat: number; name: string; alive: boolean; cards?: number; role?: string | null; hand?: string[] | null }
 
-export function Seats({ players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, saying = {}, notes = {}, whispering = [], unread = {}, says = {} }: {
+export function Seats({ clock = null, spot = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, saying = {}, notes = {}, whispering = [], unread = {}, says = {} }: {
   players: SeatInfo[]; you: number; myRole: string | null; active: number[];
+  /** (owner 2026-12-06) a moment on the table: these seats glow, everyone else dims */
+  spot?: number[] | null;
+  /** (owner 2026-12-06: "it should be clear whose turn, how much time left") the countdown, shown on the active seat */
+  clock?: { left: number; total: number } | null;
   /** the lobby: seats round the table, counting the empty ones (default: the players) */
   total?: number;
   /** the game is over: every role card face up in its seat (owner 2026-11-23) */
@@ -49,17 +53,31 @@ export function Seats({ players, you, myRole, active, total, reveal = false, vot
         const me = p.seat === you;
         const face = me ? roleArt(myRole) : reveal ? roleArt(p.role) : null;
         if (me && hideYou) return null;
-        const pick = picked.includes(p.seat);
+        const lit = spot?.includes(p.seat) ?? false;
+        const pick = picked.includes(p.seat) || lit;
         const talk = talking.includes(p.seat);
         const hush = whispering.includes(p.seat);
         const ring = (talk ? "0 0 0 5px rgba(126,224,161,.95), 0 0 18px rgba(126,224,161,.7), " : "") + (pick ? "0 0 0 3px #f7bb1f, 0 0 26px rgba(247,187,31,.95)" : turn ? "0 0 0 2.5px #f7bb1f, 0 0 22px rgba(247,187,31,.8)" : me ? "0 0 0 2px #f7bb1f" : "0 0 0 1.5px rgba(247,187,31,.55)");
         return (
           <div key={p.seat} className="absolute z-[2] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
             onClick={onSeat ? () => onSeat(p.seat) : undefined} role={onSeat ? "button" : undefined} aria-label={onSeat ? `${p.name}: chat and tags` : undefined}
-            style={{ left: x, top: y, opacity: p.alive ? 1 : 0.4, filter: p.alive ? undefined : "grayscale(1)" }}>
+            style={{ left: x, top: y, opacity: (p.alive ? 1 : 0.4) * (spot && !lit ? 0.3 : 1), filter: p.alive ? undefined : "grayscale(1)", transition: "opacity .25s ease-out" }}>
             <div className="relative">
+              {/* (owner 2026-12-06) a woven mat on the ground under every player, with its shadow — nobody floats */}
+              <span aria-hidden className="pointer-events-none absolute left-1/2 top-[50px] h-[44px] w-[84px] -translate-x-1/2 rounded-[10px]"
+                style={{ background: "repeating-linear-gradient(90deg, #7a4a22 0 5px, #93602e 5px 10px)", boxShadow: "inset 0 0 0 2px #5a3414, 0 8px 14px rgba(0,0,0,.6)", opacity: 0.92 }} />
+              {turn && clock && (
+                <span className="absolute -right-[18px] top-[30px] z-[3] grid size-[30px] place-items-center rounded-full bg-[#021230] text-[12px] font-bold text-[#f7bb1f] shadow-[0_2px_6px_rgba(0,0,0,.6)]" aria-label={`${Math.ceil(clock.left)} seconds left`}>
+                  <svg className="absolute inset-0" viewBox="0 0 30 30" aria-hidden>
+                    <circle cx={15} cy={15} r={12.5} fill="none" stroke="rgba(247,187,31,.25)" strokeWidth={2.5} />
+                    <circle cx={15} cy={15} r={12.5} fill="none" stroke={clock.left <= 10 ? "#ff8a7a" : "#f7bb1f"} strokeWidth={2.5} strokeLinecap="round" transform="rotate(-90 15 15)"
+                      strokeDasharray={`${78.5 * Math.min(1, clock.left / clock.total)} 999`} />
+                  </svg>
+                  <span className="relative">{Math.ceil(clock.left)}</span>
+                </span>
+              )}
               <img src={face ?? CARD_BACK} alt={me && myRole ? `You are ${myRole}` : ""} draggable={false}
-                className="h-[86px] w-[60px] rounded-[6px] object-cover" style={{ boxShadow: `${ring}, 0 8px 16px rgba(0,0,0,.6)` }} />
+                className="relative h-[86px] w-[60px] rounded-[6px] object-cover" style={{ boxShadow: `${ring}, 0 8px 16px rgba(0,0,0,.6)` }} />
               {muted.includes(p.seat) && (
                 <span className="absolute -bottom-1 -left-[9px] grid size-[22px] place-items-center rounded-full bg-[#021230] text-[#ffe7a6] shadow-[0_0_0_1.5px_rgba(247,187,31,.6)]" aria-label={`${p.name} is muted for you`}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6" /></svg>

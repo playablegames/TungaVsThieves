@@ -10,14 +10,13 @@ import { play } from "@/lib/sfx";
 import { type Card, type Move, type Talk } from "@/rules/game";
 import type { TableView } from "@/server/game";
 import { Centre } from "./Centre";
-import { RolesSheet, ShotSheet } from "./RolesSheet";
-import { FilmLayer, useFilmPlaying } from "./FilmLayer";
+import { RolesSheet } from "./RolesSheet";
+import { FlyingCard, useSpotlight } from "./Spotlight";
 import { notes as knownNotes, publicTags, type Claim } from "./knowledge";
 import { SecretLayer } from "./SecretLayer";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
 import { ProfileBox } from "./ProfileBox";
-import { ChatBubbles, ChatPanel, chatList, GroupPickPanel, groupKey, latestLine, membersOf, MessageLine, personKey, personOf, SelfPanel, unreadCounts, useKeyboardLift, type ChatKey } from "./WhisperPanel";
-import { AnswerPanel } from "./AnswerPanel";
+import { ChatBubbles, ChatPanel, chatList, GroupPickPanel, groupKey, membersOf, personKey, personOf, SelfPanel, unreadCounts, useKeyboardLift, type ChatKey } from "./WhisperPanel";
 import { CardFace, LINE } from "./CardSheet";
 import { CARD, isStoneCard } from "@/lib/cards";
 
@@ -93,17 +92,13 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
     return { idx, at: "" };
   });
   const [picked, setPicked] = useState<number[]>([]);
-  const filmOn = useFilmPlaying();
+  const spot = useSpotlight(view);
   const [note, setNote] = useState<{ text: string; until: number } | null>(null);
   // [1.4c] roles in play: shown once when a game opens (before anyone has passed), and on tapping ROUND in the middle.
   // (owner 2026-11-23: "let both be there, be safe") kept as well as the roles face up in the lobby
-  const [rolesOpen, setRolesOpen] = useState(() => {
-    if (initialBox !== null || view.phase.kind === "over") return false; // dev preview of the player box · the game already ended
-    // once per game per phone (a game = its players + roles); round 1 only
-    const k = `tunga:roles-seen:${view.players.map((p) => p.name).join("|")}:${view.rolesInPlay.join("|")}`;
-    try { if (view.round !== 1 || sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, "1"); } catch { return view.round === 1; }
-    return true;
-  });
+  // (owner 2026-12-06 playtest: "nothing is visible at the start", "roles should always be handy") no pop-up at the start:
+  // the ROLES button beside the bubbles (and ROUND in the middle) opens the roles in play any time
+  const [rolesOpen, setRolesOpen] = useState(false);
   const [who, setWho] = useState<number | null>(null);
   const [settings, setSettings] = useState(false);
   // TAP A PLAYER (owner 2026-11-22): the box (Chat + tags), the chat itself, what you have read
@@ -114,7 +109,6 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   const [tapping, setTapping] = useState(false); // "Add members": the table is open for taps
   const [selfMenu, setSelfMenu] = useState(false);
   const [drafts, setDrafts] = useState<Record<ChatKey, string>>({});
-  const [answering, setAnswering] = useState<number | null>(null); // the out-loud question you tapped to answer
   const [chatAt, setChatAt] = useState(""); // the decision that was on when you opened the chat
   // (owner 2026-11-23) answering a question put to you, or whispering a fact to the bot beside you
   const [skipped, setSkipped] = useState<number[]>([]);
@@ -222,7 +216,6 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   for (const [k, c] of Object.entries(unreadBy)) { const p = personOf(k); if (p !== null) unread[p] = c; }
   const [extra, setExtra] = useState<ChatKey[]>([]);
   const chats = chatList(view, extra);
-  const newest = latestLine(view);
   const openChat = (k: ChatKey | null) => {
     if (chatWith !== null) setReadTo((r) => ({ ...r, [chatWith]: lastN }));
     if (k !== null) { setReadTo((r) => ({ ...r, [k]: lastN })); if (k !== "all") setExtra((x) => (x.includes(k) ? x : [...x, k])); }
@@ -258,7 +251,8 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
     return q && !skipped.includes(q.n) ? q : null;
   })();
   const chatPerson = chatWith !== null ? personOf(chatWith) : null;
-  const preset = asked?.priv && asked.from === chatPerson ? asked.what : null;
+  // (owner 2026-12-06: chat lives in bubbles only) a question put to you, out loud or whispered, waits in the asker's chat
+  const preset = asked && asked.from === chatPerson ? asked.what : null;
   const lift = useKeyboardLift(scale);
   const chatShown = chatWith !== null && (decision === "" || decision === chatAt) && !open && !giving;
   const panelOn = chatShown || (selfMenu && (decision === "" || decision === chatAt)) || picking !== null;
@@ -296,7 +290,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         </div>
 
         <Centre view={view} onRoles={() => { play("tap"); setRolesOpen(true); }} />
-        <Seats players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} says={said}
+        <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} says={said}
           onSeat={!open && !voting && !giving && up.length === 0 ? (s) => {
             play("tap");
             // making a group: a tap adds or removes a living player
@@ -360,10 +354,14 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
           )}
         </div>
         <MatEdge />
-        {/* CHAT (owner 2026-12-05): the newest message always in sight above your cards, the chat bubbles under it */}
+        {/* CHAT (owner 2026-12-06): bubbles only — a person, a group; a to-all message lands in the sender's chat */}
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (
-          <div className="absolute inset-x-0 z-[3]" style={{ top: HAND_TOP + 4 }}>
-            <ChatBubbles view={view} keys={chats} unread={unreadBy} onOpen={(k) => openChat(k)} />
+          <div className="absolute inset-x-0 z-[3]" style={{ top: HAND_TOP - 8 }}>
+            <div className="flex items-center">
+              <div className="min-w-0 flex-1"><ChatBubbles view={view} keys={chats} unread={unreadBy} onOpen={(k) => openChat(k)} /></div>
+              <button onClick={() => { play("tap"); setRolesOpen(true); }} aria-label="Roles in play"
+                className="mr-3 h-9 shrink-0 rounded-full bg-[#0a1838] px-3.5 font-[family-name:var(--font-cinzel)] text-[12.5px] font-bold tracking-[1px] text-[#f7bb1f] shadow-[inset_0_0_0_1.5px_rgba(247,187,31,.6),0_4px_10px_rgba(0,0,0,.5)] active:scale-95">ROLES</button>
+            </div>
           </div>
         )}
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (() => {
@@ -372,13 +370,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
             : quakeDone ? "Waiting for the others"
             : dalPick ? "Tap the card you keep with Dal Badal" : null;
           if (note_) return <p className="pointer-events-none absolute inset-x-0 z-[2] text-center text-[12px] font-semibold text-[#ffe7a6] [text-shadow:0_1px_3px_#000]" style={{ top: HAND_TOP - 22 }}>{note_}</p>;
-          const forYou = Boolean(newest && asked && newest.n === asked.n);
-          return (
-            <div className="absolute inset-x-0 z-[3]" style={{ top: HAND_TOP - 26 }}>
-              <MessageLine view={view} line={newest} unread={newest ? unreadBy[newest.key] ?? 0 : 0} forYou={forYou}
-                onTap={() => { if (forYou && asked && !asked.priv) { setAnswering(asked.n); return; } if (newest) openChat(newest.key); }} />
-            </div>
-          );
+          return null; // (owner 2026-12-06) no message line: every message lives in the bubbles
         })()}
         {/* the raised cards, in your profile space (your role card hides under them) */}
         {!voting && up.length > 0 && (
@@ -400,14 +392,6 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
             tags={mine(box)} onTag={(x) => tag(box, x)} onClose={() => setBox(null)}
             onChat={() => { openChat(box === you ? "all" : personKey(box)); setBox(null); }}
             onMore={voice && box !== you && !bots.includes(box) ? () => { setWho(box); setBox(null); } : null} />
-        )}
-        {/* a question said OUT LOUD to you: answer out loud */}
-        {asked && !asked.priv && answering === asked.n && !open && !voting && !giving && chatWith === null && box === null && (
-          <AnswerPanel key={asked.n} you={you} roles={view.rolesInPlay} mode={asked.what}
-            title={`${view.players[asked.from]?.name ?? ""} asks: ${asked.what === "role" ? "what is your role?" : "do you have a Stone?"}`}
-            sub="Your answer is said out loud · you may bluff"
-            onSend={async (talks) => { for (const t of talks) onMove({ kind: "say", talk: t }); }}
-            onClose={() => { setSkipped((x) => [...x, asked.n]); setAnswering(null); }} />
         )}
         {/* ONE CHAT (owner 2026-12-05): over your cards only; folds when a decision for you starts */}
         {chatShown && chatWith !== null && (() => {
@@ -442,9 +426,8 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         {giving && <GiftPanel view={view} picked={picked} setPicked={setPicked} onMove={(m) => { play("tap"); onMove(m); }} />}
 
         {rolesOpen && <RolesSheet roles={view.rolesInPlay} onClose={() => setRolesOpen(false)} />}
-        {/* the big moments' films, over everything (owner 2026-11-20) */}
-        <FilmLayer view={view} />
-        <ShotSheet view={view} film={filmOn} />
+        {/* the moment on the table (owner 2026-12-06: no films — the card flies between the lit players) */}
+        <FlyingCard spot={spot} you={you} n={view.players.length} />
         {/* your private result (Kundli, Talashi, Hera Pheri, Teer Kaman, Bhukamp), after its film — owner 2026-11-22 */}
         <SecretLayer view={view} hold={rolesOpen} />
         {settings && <SettingsSheet onClose={() => setSettings(false)} />}

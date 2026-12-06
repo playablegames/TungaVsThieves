@@ -135,6 +135,14 @@ export default function DevTable() {
   });
   const add = (e: Omit<TableView["events"][number], "n">) => { setSaid((x) => [...x, { ...e, n: 90100 + x.length } as TableView["events"][number]]); return Promise.resolve(true); };
   const withChat = (v: TableView): TableView => ({ ...v, events: [...v.events, ...said] });
+  // (2026-12-06) ?spot=1: a Talashi is played 2 s after the table opens, to see the spotlight
+  const spotDemo = q.get("spot");
+  useEffect(() => {
+    if (!spotDemo) return;
+    const A = (start.you + 2) % n, B = (start.you + 6) % n, nm = (x: number) => start.s.players[x].name;
+    const id = setTimeout(() => setSaid((x) => [...x, { n: 95000, to: "all", type: "play", msg: `${nm(A)} plays TALASHI on ${nm(B)}.`, data: { seat: A, target: B, card: "TALASHI" } } as TableView["events"][number]]), 4000);
+    return () => clearTimeout(id);
+  }, [spotDemo, n, start]);
   if (q.get("phone")) {
     const inner = new URLSearchParams(q); inner.delete("phone");
     return <iframe src={`/dev/table?${inner}`} width={442} height={884} className="fixed left-0 top-0 border-0" title="table" />;
