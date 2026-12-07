@@ -572,6 +572,37 @@ export async function chat(code: string, token: string | null, text: unknown) {
   } else await ping(row.code, row.version);
 }
 
+/** ANNOUNCE (owner 2026-12-07): the only way to talk to the whole table. Said ABOUT one player (or yourself): it lands in
+ *  every player's chat with that player and with you. Anyone may lie. A sentence made from the dropdowns ("Raju is Daku",
+ *  "Raju has the Tunga Stone", "I am Kisaan", "I have no Stone") also tags the seat. Bots read the words like any talk. */
+export function announceTag(text: string, s: State, at: number, about: number): { role?: string; stone?: "TUNGA" | "BHADRA" | "NONE" } | null {
+  const nm = cleanText(s.players[about]?.name ?? ""); // bots' names carry a robot mark the typed text never has
+  const who = about === at ? ["I am", "I have"] : [`${nm} is`, `${nm} has`];
+  for (const r of s.rolesInPlay) if (text === `${who[0]} ${r}`) return { role: r };
+  if (text === `${who[1]} the Tunga Stone`) return { stone: "TUNGA" };
+  if (text === `${who[1]} the Bhadra Stone`) return { stone: "BHADRA" };
+  if (text === `${who[1]} no Stone`) return { stone: "NONE" };
+  return null;
+}
+export async function announce(code: string, token: string | null, about: unknown, text: unknown) {
+  const t = cleanText(text);
+  if (!t) throw new HttpError(400, "Empty message");
+  await mutate(code, (row) => {
+    const s = row.state;
+    if (!s || s.phase.kind === "over") throw new HttpError(409, "The game isn't on");
+    const at = seatOf(row, token), target = Number(about);
+    if (!Number.isInteger(target) || !s.players[target]) throw new HttpError(422, "Pick a player");
+    const key = `${row.code}:${at}`, now = Date.now();
+    if (now - (lastChat.get(key) ?? 0) < chatLimit.gapMs) throw new HttpError(429, "Slow down — one message every 2 seconds");
+    lastChat.set(key, now);
+    const tag = announceTag(t, s, at, target);
+    const talks = readWords(t, wordsContext(s, at));
+    s.events.push({ n: s.events.length, to: "all", type: "announce", msg: t, data: { seat: at, about: target, ...(tag ? { tag } : {}) } });
+    if (talks.length) s.events.push({ n: s.events.length, to: "all", type: "heard", msg: "", data: { seat: at, talks } });
+    return row;
+  });
+}
+
 /** WHISPER (owner 2026-11-22: "chat is for coordination and scheming"): typed chat between TWO players. The words go
  *  only to the two of them; everyone sees THAT they whispered (a public `whisper_seen`), never what. Kept in the game's
  *  own log so view() hides it like any private event — no new table.

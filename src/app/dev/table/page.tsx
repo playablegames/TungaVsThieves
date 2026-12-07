@@ -131,6 +131,10 @@ export default function DevTable() {
       { n: 90007, to: "all", type: "whisper", msg: "I am Kisaan.", data: { seat: A, to: start.you } },
       { n: 90008, to: "all", type: "play", msg: `${nm(A)} plays KUNDLI on ${nm(B)}.`, data: { seat: A, target: B, card: "KUNDLI" } },
       { n: 90009, to: "all", type: "say", msg: `${nm(C)}: ${nm(A)} is a thief!`, data: { seat: C } },
+      // (2026-12-07) announcements about a player land in their chat (and the speaker's)
+      { n: 90010, to: "all", type: "announce", msg: `${nm(A)} is Daku`, data: { seat: B, about: A, tag: { role: "Daku" } } },
+      { n: 90011, to: "all", type: "announce", msg: `${nm(B)} is lying`, data: { seat: A, about: A } },
+      { n: 90012, to: "all", type: "whisper_seen", msg: `${nm(A)} whispers to ${nm(C)}.`, data: { seat: A, to: C } },
     ];
   });
   const add = (e: Omit<TableView["events"][number], "n">) => { setSaid((x) => [...x, { ...e, n: 90100 + x.length } as TableView["events"][number]]); return Promise.resolve(true); };
@@ -153,7 +157,7 @@ export default function DevTable() {
     <>
     <Table view={withChat(tally ? { ...(view(s, start.you) as TableView), events: [...(view(s, start.you) as TableView).events, tally] } : view(s, start.you) as TableView)} deadline={deadline} now={now} initialOpen={open} initialBox={q.get("box") ? Number(q.get("box")) : null}
       onWhisper={(to, text) => add({ to: "all", type: "whisper", msg: text, data: Array.isArray(to) ? { seat: start.you, group: [start.you, ...to].sort((x, y) => x - y) } : { seat: start.you, to } })}
-      onChat={(text) => add({ to: "all", type: "say", msg: `${start.s.players[start.you].name}: ${text}`, data: { seat: start.you } })} onTell={async (to, talk) => { try { setS((x) => tell(x, start.you, to, talk)); } catch (e) { alert((e as Error).message); } return true; }}
+      onAnnounce={async (about, text) => add({ to: "all", type: "announce", msg: text, data: { seat: start.you, about } })} onChat={(text) => add({ to: "all", type: "say", msg: `${start.s.players[start.you].name}: ${text}`, data: { seat: start.you } })} onTell={async (to, talk) => { try { setS((x) => tell(x, start.you, to, talk)); } catch (e) { alert((e as Error).message); } return true; }}
       onMove={(m) => { try { setS(move(s, start.you, m)); } catch (e) { alert((e as Error).message); } }} />
     {end}
     </>

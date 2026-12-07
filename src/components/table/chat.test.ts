@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { TableView } from "@/server/game";
-import { chatLines, chatList, groupKey, keyOf, latestLine, unreadCounts } from "./WhisperPanel";
+import { chatLines, chatList, groupKey, keyOf, seatClaims, SELF, unreadCounts } from "./WhisperPanel";
 
 // you = seat 0; Tinku = 1, Shyam = 2, Golu = 3
 const ev = (n: number, type: string, msg: string, data: object) => ({ n, to: "all" as const, type, msg, data });
 const view = (events: unknown[]) => ({
-  you: 0, players: ["You", "Tinku 🤖", "Shyam 🤖", "Golu"].map((name) => ({ name, alive: true })), events,
+  you: 0, players: ["You", "Tinku 🤖", "Shyam 🤖", "Golu"].map((name) => ({ name, alive: true })), events, rolesInPlay: ["Kisaan", "Daku"],
 }) as unknown as TableView;
 
 const game = view([
   ev(1, "whisper", "do you have a Stone?", { seat: 1, to: 0 }),
-  ev(2, "say", "Shyam 🤖: I have the Bhadra Stone.", { seat: 2 }),
+  ev(2, "say", "Shyam 🤖: I have the Bhadra Stone.", { seat: 2, talk: { t: "stone", target: 2, has: true, which: "BHADRA_STONE" } }),
   ev(3, "whisper", "I am NRI.", { seat: 1, to: 0 }),
   ev(4, "whisper", "secret", { seat: 1, to: 2 }),                       // not mine: never shown, never counted
   ev(5, "whisper", "vote Golu", { seat: 1, group: [0, 1, 2] }),         // a group I'm in
@@ -20,8 +20,8 @@ const game = view([
 ]);
 const G = groupKey([2, 0, 1]);
 
-describe("chat (owner 2026-12-05; 2026-12-06 bubbles only)", () => {
-  it("files every line under its chat: a person, a group; a to-all line goes to the chat with whoever said it", () => {
+describe("chat = the file on a player (owner 2026-12-07)", () => {
+  it("files lines under a chat: a person, a group; out loud goes to the chat with whoever said it", () => {
     expect(game.events.map((e) => keyOf(e, 0))).toEqual(["p:1", "p:2", "p:1", null, G, null, "p:2", null]);
   });
   it("counts unread per chat, by others only, until opened", () => {
@@ -32,23 +32,40 @@ describe("chat (owner 2026-12-05; 2026-12-06 bubbles only)", () => {
     expect(chatList(game)).toEqual(["p:2", G, "p:1"]);
     expect(chatList(game, ["p:3"])).toEqual(["p:3", "p:2", G, "p:1"]);
   });
-  it("the message line shows the newest line you can read", () => {
-    expect(latestLine(game)?.text).toBe("no, do you?");
+  it("a person's chat: their whispers to you, what they announced, every move by or on them, with the round", () => {
+    const g = view([
+      ev(0, "round", "Round 1 of 4.", {}),
+      ev(1, "pass", "Tinku passes 3 cards face down.", { seat: 1 }),
+      ev(2, "pass", "Tinku passes 3 cards face down.", { seat: 1, auto: true }),   // not a choice: not shown
+      ev(3, "whisper", "I am Kisaan", { seat: 1, to: 0 }),
+      ev(4, "round", "Round 2 of 4.", {}),
+      ev(5, "play", "Golu plays Kundli on Tinku.", { seat: 3, card: "KUNDLI", target: 1 }),
+      ev(6, "announce", "Tinku is Daku", { seat: 3, about: 1, tag: { role: "Daku" } }),
+      ev(7, "announce", "Golu is lying", { seat: 1, about: 1 }),
+      ev(8, "play", "Shyam plays Kundli on Golu.", { seat: 2, card: "KUNDLI", target: 3 }),  // not about Tinku
+      { n: 9, to: [0], type: "talashi", msg: "x", data: { target: 1, cards: ["TUNGA_STONE"] } },
+      ev(10, "whisper_seen", "Tinku whispers to Shyam.", { seat: 1, to: 2 }),
+    ]);
+    expect(chatLines(g, "p:1").map((l) => [l.from, l.kind, l.text])).toEqual([
+      [1, "move", "Round 1 · Passed 3 cards"],
+      [1, "talk", "I am Kisaan"],
+      [3, "move", "Round 2 · Played Kundli on Tinku"],
+      [3, "announce", "Tinku is Daku"],
+      [1, "announce", "Golu is lying"],
+      [0, "secret", "Tinku holds Tunga Stone"],
+      [1, "move", "Round 2 · Whispered to Shyam"],
+    ]);
+    expect(seatClaims(g)).toEqual({ 1: ["Daku · Golu"] });
   });
-  it("a chat shows only its own lines", () => {
-    expect(chatLines(game, "p:1").map((l) => l.text)).toEqual(["do you have a Stone?", "I am NRI."]);
-    expect(chatLines(game, G).map((l) => l.text)).toEqual(["vote Golu"]);
-    expect(chatLines(game, "p:2").map((l) => [l.text, l.toAll ?? false])).toEqual([["I have the Bhadra Stone.", true], ["no, do you?", false]]);
+  it("your own file: what you announced", () => {
+    const g = view([ev(1, "announce", "I am Kisaan", { seat: 0, about: 0, tag: { role: "Kisaan" } })]);
+    expect(chatLines(g, SELF).map((l) => l.text)).toEqual(["I am Kisaan"]);
+    expect(seatClaims(g)).toEqual({ 0: ["Kisaan · you"] });
   });
-  it("your own to-all words show in every chat you have; table moments are grey lines in every chat, never unread", () => {
-    const g = view([...game.events, ev(9, "say", "You: hello all", { seat: 0 }), ev(10, "play", "Golu plays TALASHI on Tinku.", { seat: 3, target: 1, card: "TALASHI" })]);
-    expect(chatLines(g, "p:1").map((l) => l.text)).toEqual(["do you have a Stone?", "I am NRI.", "hello all", "Golu played Talashi on Tinku"]);
-    expect(chatLines(g, G).at(-1)).toMatchObject({ table: true, text: "Golu played Talashi on Tinku" });
-    expect(unreadCounts(g, {}, 0, null)).toEqual({ "p:1": 2, "p:2": 1, [G]: 1 });
-  });
-  it("a private result is never a grey line", () => {
-    const g = view([{ n: 1, to: [0] as never, type: "play", msg: "x", data: { seat: 0, target: 1, card: "TALASHI" } } as never]);
+  it("a private result about someone else is never in this chat", () => {
+    const g = view([{ n: 1, to: [0] as never, type: "kundli", msg: "x", data: { target: 2, role: "Daku" } } as never]);
     expect(chatLines(g, "p:1")).toEqual([]);
+    expect(chatLines(g, "p:2").map((l) => l.text)).toEqual(["Shyam is Daku"]);
   });
 });
 

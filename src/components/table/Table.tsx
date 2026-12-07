@@ -12,11 +12,11 @@ import type { TableView } from "@/server/game";
 import { Centre } from "./Centre";
 import { RolesSheet } from "./RolesSheet";
 import { FlyingCard, useSpotlight } from "./Spotlight";
-import { notes as knownNotes, publicTags, type Claim } from "./knowledge";
+import { notes as knownNotes } from "./knowledge";
 import { SecretLayer } from "./SecretLayer";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
 import { ProfileBox } from "./ProfileBox";
-import { ChatBubbles, ChatPanel, chatList, GroupPickPanel, groupKey, membersOf, personKey, personOf, SelfPanel, unreadCounts, useKeyboardLift, type ChatKey } from "./WhisperPanel";
+import { ChatBubbles, ChatPanel, chatList, GroupPickPanel, groupKey, membersOf, personKey, personOf, seatClaims, SELF, unreadCounts, useKeyboardLift, type ChatKey } from "./WhisperPanel";
 import { CardFace, LINE } from "./CardSheet";
 import { CARD, isStoneCard } from "@/lib/cards";
 
@@ -59,7 +59,7 @@ const RING = 2 * Math.PI * 19;
 const HEARD = new Map<string, number>();
 const CHAT_EVENTS = new Set(["say", "chat", "whisper", "whisper_seen", "heard"]);
 
-export function Table({ view, deadline, now, total = 20, onMove, initialOpen = null, voice = null, bots = [], onWhisper, onTell, onChat, initialBox = null }: {
+export function Table({ view, deadline, now, total = 20, onMove, initialOpen = null, voice = null, bots = [], onWhisper, onTell, onChat, onAnnounce, initialBox = null }: {
   view: TableView; deadline: number | null; now: () => number; total?: number; onMove: (m: Move) => void;
   /** the bots' seats (they get tags, not chat) */
   bots?: number[];
@@ -69,6 +69,8 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   onWhisper?: (to: number | number[], text: string) => Promise<boolean>;
   /** (2026-12-03) a line to the whole table — tap your own seat */
   onChat?: (text: string) => Promise<boolean>;
+  /** (owner 2026-12-07) ANNOUNCE: said to everyone, about one player (or yourself) */
+  onAnnounce?: (about: number, text: string) => Promise<boolean>;
   /** (2026-11-23) a ready-made whisper (a role, your Stones) to the player beside you — bots read these */
   onTell?: (to: number, talk: Talk) => Promise<boolean>;
   /** table voice (TableScreen owns the call): the mic button + who is talking */
@@ -105,9 +107,9 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   const [box, setBox] = useState<number | null>(initialBox);
   // CHAT (owner 2026-12-05): the open chat, the group being picked, your own seat's menu, unsent words per chat
   const [chatWith, setChatWith] = useState<ChatKey | null>(null);
+  const [chatMode, setChatMode] = useState<"chat" | "announce">("chat");
   const [picking, setPicking] = useState<number[] | null>(null);
   const [tapping, setTapping] = useState(false); // "Add members": the table is open for taps
-  const [selfMenu, setSelfMenu] = useState(false);
   const [drafts, setDrafts] = useState<Record<ChatKey, string>>({});
   const [chatAt, setChatAt] = useState(""); // the decision that was on when you opened the chat
   // (owner 2026-11-23) answering a question put to you, or whispering a fact to the bot beside you
@@ -216,24 +218,13 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   for (const [k, c] of Object.entries(unreadBy)) { const p = personOf(k); if (p !== null) unread[p] = c; }
   const [extra, setExtra] = useState<ChatKey[]>([]);
   const chats = chatList(view, extra);
-  const openChat = (k: ChatKey | null) => {
+  const openChat = (k: ChatKey | null, mode: "chat" | "announce" = "chat") => {
     if (chatWith !== null) setReadTo((r) => ({ ...r, [chatWith]: lastN }));
-    if (k !== null) { setReadTo((r) => ({ ...r, [k]: lastN })); if (k !== "all") setExtra((x) => (x.includes(k) ? x : [...x, k])); }
-    setChatWith(k); setSelfMenu(false); setPicking(null); setChatAt(decision);
+    if (k !== null) { setReadTo((r) => ({ ...r, [k]: lastN })); if (k !== SELF && mode === "chat") setExtra((x) => (x.includes(k) ? x : [...x, k])); }
+    setChatWith(k); setChatMode(mode); setBox(null); setPicking(null); setChatAt(decision);
   };
-  // PUBLIC TAGS (owner 2026-11-22: "tags are public"): a tag is said out loud about that player; tap again = take it back
-  const said = publicTags(view.events);
-  const mine = (seat: number) => (Object.entries(said[seat] ?? {}) as [Claim, number[]][]).filter(([, who]) => who.includes(you)).map(([c]) => c);
-  const tag = (seat: number, c: Claim) => {
-    const on = mine(seat).includes(c);
-    // (owner 2026-11-23: "no way to inform that a player doesn't have stone")
-    if (c === "No Stone") { onMove({ kind: "say", talk: on ? { t: "retract", target: seat, what: "stone" } : { t: "stone", target: seat, has: false } }); return; }
-    if (c === "Villager" || c === "Thief") {
-      onMove({ kind: "say", talk: on ? { t: "retract", target: seat } : c === "Villager" ? { t: "vouch", target: seat } : { t: "accuse", target: seat } });
-      return;
-    }
-    onMove({ kind: "say", talk: { t: "stone", target: seat, has: !on, which: c === "Tunga" ? "TUNGA_STONE" : "BHADRA_STONE" } });
-  };
+  // ANNOUNCED (owner 2026-12-07): roles / Stones said out loud about each player, shown on the seat
+  const claims = seatClaims(view);
   // A QUESTION PUT TO YOU (owner 2026-11-23): the latest "what is your role?" / "do you have a Stone?" this round that you
   // haven't answered (said or whispered a role or a Stone after it) or closed
   const asked = (() => {
@@ -255,7 +246,11 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   const preset = asked && asked.from === chatPerson ? asked.what : null;
   const lift = useKeyboardLift(scale);
   const chatShown = chatWith !== null && (decision === "" || decision === chatAt) && !open && !giving;
-  const panelOn = chatShown || (selfMenu && (decision === "" || decision === chatAt)) || picking !== null;
+  const panelOn = chatShown || picking !== null;
+  // (owner 2026-12-07) THE TABLE NEVER LEAVES: while you chat it shrinks in place at the top (every seat where it was),
+  // and the chat takes the rest; with the keyboard up both fit in the space above it
+  const chatK = chatShown ? (lift > 0 ? Math.max(0.24, ((H - lift) * 0.36) / HAND_TOP) : 0.46) : 1;
+  const chatTop = Math.round(HAND_TOP * chatK) + 2;
   useTableSounds(view, left);
 
   // your cards in their printed near-square shape: big when you hold 2, smaller and overlapping when you hold 5
@@ -269,7 +264,9 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
     <div className="fixed inset-0 overflow-hidden bg-[#15142c]">
       <div className="absolute left-1/2 top-1/2 origin-center" style={{ width: W, height: H, transform: `translate(-50%,-50%) scale(${scale})`, fontFamily: "var(--font-poppins), Poppins, sans-serif" }}>
         <VillageScene />
+        {chatShown && <div className="absolute inset-x-0 top-0 z-[1]" style={{ height: chatTop, background: "rgba(2,8,24,.35)" }} aria-hidden />}
 
+        <div className="absolute inset-0 z-[2] origin-top transition-transform duration-200 ease-out" style={chatShown ? { transform: `scale(${chatK})` } : undefined}>
         <div className="absolute inset-x-3.5 top-3 z-10 flex h-[46px] items-center justify-between">
           <div className="flex gap-2">
             {voice && <MicButton voice={voice} />}
@@ -290,21 +287,23 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         </div>
 
         <Centre view={view} onRoles={() => { play("tap"); setRolesOpen(true); }} />
-        <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} says={said}
+        <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims}
           onSeat={!open && !voting && !giving && up.length === 0 ? (s) => {
             play("tap");
             // making a group: a tap adds or removes a living player
             if (picking && tapping) { if (s !== you && view.players[s]?.alive) setPicking((x) => (x!.includes(s) ? x!.filter((y) => y !== s) : [...x!, s])); return; }
-            if (view.phase.kind === "over") { setBox(s); return; }
-            if (s === you) { openChat(null); setSelfMenu(true); setChatAt(decision); return; } // your own seat: everyone or a group
-            if (me?.alive && view.players[s]?.alive) openChat(personKey(s)); else setBox(s);
+            // chatting: a tap on the small table opens that player's chat (your own seat: your announcements)
+            if (chatShown) { if (s === you) openChat(SELF, "announce"); else openChat(personKey(s), "chat"); return; }
+            setBox(s); // (owner 2026-12-07) Chat or Announce
           } : undefined} hideYou={(!voting && up.length > 0) || shooting}
           votes={view.phase.kind === "vote" ? liveCount(view.phase, view.extraVote) : undefined} />
         <VoteResult view={view} />
+        <FlyingCard spot={spot} you={you} n={view.players.length} />
+        </div>
 
         <div className="absolute inset-x-0 bottom-0 z-[1]" style={{ top: HAND_TOP }}>
           <div className="absolute inset-0 shadow-[0_-10px_24px_rgba(0,0,0,.5)]" style={{ background: "linear-gradient(rgba(2,10,30,.35), rgba(2,8,24,.9)), repeating-linear-gradient(90deg, rgba(255,231,166,.035) 0 1px, transparent 1px 12px), repeating-linear-gradient(0deg, #0e1a3c 0 6px, #0a1532 6px 12px)" }} />
-          <div className="absolute inset-x-0 top-[44px]" style={{ height: cw, visibility: voting || open || view.phase.kind === "over" ? "hidden" : undefined }}>
+          <div className="absolute inset-x-0 top-[44px]" style={{ height: cw, visibility: voting || open || chatShown || view.phase.kind === "over" ? "hidden" : undefined }}>
             {rest.map(({ c, i }, k) => {
               const off = k - (n - 1) / 2;
               return (
@@ -356,12 +355,8 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         <MatEdge />
         {/* CHAT (owner 2026-12-06): bubbles only — a person, a group; a to-all message lands in the sender's chat */}
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (
-          <div className="absolute inset-x-0 z-[3]" style={{ top: HAND_TOP - 8 }}>
-            <div className="flex items-center">
-              <div className="min-w-0 flex-1"><ChatBubbles view={view} keys={chats} unread={unreadBy} onOpen={(k) => openChat(k)} /></div>
-              <button onClick={() => { play("tap"); setRolesOpen(true); }} aria-label="Roles in play"
-                className="mr-3 h-9 shrink-0 rounded-full bg-[#0a1838] px-3.5 font-[family-name:var(--font-cinzel)] text-[12.5px] font-bold tracking-[1px] text-[#f7bb1f] shadow-[inset_0_0_0_1.5px_rgba(247,187,31,.6),0_4px_10px_rgba(0,0,0,.5)] active:scale-95">ROLES</button>
-            </div>
+          <div className="absolute inset-x-0 z-[3]" style={{ top: HAND_TOP - 22 }}>
+            <ChatBubbles view={view} keys={chats} unread={unreadBy} onOpen={(k) => openChat(k)} />
           </div>
         )}
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (() => {
@@ -387,37 +382,36 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         {view.phase.kind === "vote" && me?.alive && <VoteSheet view={view} onMove={onMove} />}
         {who !== null && voice && <PlayerSheet key={who} name={view.players[who]?.name ?? ""} muted={voice.muted.includes(who)}
           onMute={(on) => voice.mute(who, on)} onReport={(reason) => voice.report(who, reason)} onClose={() => setWho(null)} />}
-        {box !== null && (
-          <ProfileBox view={view} seat={box} self={box === you} bot={box !== you && bots.includes(box)} canTell={Boolean(onTell)} unread={box === you ? 0 : unread[box] ?? 0}
-            tags={mine(box)} onTag={(x) => tag(box, x)} onClose={() => setBox(null)}
-            onChat={() => { openChat(box === you ? "all" : personKey(box)); setBox(null); }}
-            onMore={voice && box !== you && !bots.includes(box) ? () => { setWho(box); setBox(null); } : null} />
-        )}
-        {/* ONE CHAT (owner 2026-12-05): over your cards only; folds when a decision for you starts */}
-        {chatShown && chatWith !== null && (() => {
-          const k = chatWith, p = chatPerson;
-          const living = membersOf(k).filter((x) => x !== you && view.players[x]?.alive);
-          const send = !onWhisper && k !== "all" ? null
-            : k === "all" ? onChat ?? null
-            : !me?.alive ? null
-            : p !== null ? (view.players[p]?.alive ? (x: string) => onWhisper!(p, x) : null)
-            : living.length ? (x: string) => onWhisper!(membersOf(k).filter((y) => y !== you), x) : null;
-          // a person: reactions about them (answering their whispered question: about you) · everyone: about you · groups: none
-          const about = k === "all" || preset ? you : p;
+        {box !== null && (() => {
+          const self = box === you, over = view.phase.kind === "over";
+          const canTalk = !over && Boolean(me?.alive);
           return (
-            <ChatPanel key={k} view={view} chat={k} lift={lift} tags={about !== null ? mine(about) : null} onTag={(x) => { if (about !== null) tag(about, x); }}
-              ask={preset ? (preset === "role" ? "They ask: what is your role?" : "They ask: do you have a Stone?") : null}
-              onSend={send} draft={drafts[k] ?? ""} setDraft={(x) => setDrafts((d) => ({ ...d, [k]: x }))}
-              onMore={voice && p !== null && !bots.includes(p) ? () => { setWho(p); openChat(null); } : null}
-              onGroup={!me?.alive ? null : p !== null ? (view.players[p]?.alive ? () => { openChat(null); setPicking([p]); setTapping(false); } : null)
-                : () => { const m = membersOf(k).filter((x) => x !== you); openChat(null); setPicking(m); setTapping(true); }}
+            <ProfileBox view={view} seat={box} unread={self ? 0 : unread[box] ?? 0} onClose={() => setBox(null)}
+              onChat={self ? null : () => openChat(personKey(box), "chat")}
+              onAnnounce={canTalk && onAnnounce ? () => openChat(self ? SELF : personKey(box), "announce") : null}
+              onGroup={self && canTalk && view.players.filter((q) => q.alive && q.seat !== you).length >= 2 ? () => { setBox(null); setPicking([]); setTapping(false); } : null}
+              onMore={voice && !self && !bots.includes(box) ? () => { setWho(box); setBox(null); } : null} />
+          );
+        })()}
+        {/* ONE CHAT (owner 2026-12-07): WhatsApp style under the shrunk table; folds when a decision for you starts */}
+        {chatShown && chatWith !== null && (() => {
+          const k = chatWith, p = k === SELF ? you : chatPerson;
+          const living = membersOf(k).filter((x) => x !== you && view.players[x]?.alive);
+          const loud = chatMode === "announce";
+          const send = loud ? (onAnnounce && me?.alive && p !== null && view.phase.kind !== "over" ? (x: string) => onAnnounce(p, x) : null)
+            : !onWhisper || !me?.alive || view.phase.kind === "over" ? null
+            : p !== null && p !== you ? (view.players[p]?.alive ? (x: string) => onWhisper(p, x) : null)
+            : living.length ? (x: string) => onWhisper(membersOf(k).filter((y) => y !== you), x) : null;
+          return (
+            <ChatPanel key={`${k}:${chatMode}`} view={view} chat={k} mode={chatMode} top={chatTop} lift={lift}
+              ask={!loud && preset ? (preset === "role" ? "They ask: what is your role?" : "They ask: do you have a Stone?") : null}
+              onSend={send} draft={drafts[`${k}:${chatMode}`] ?? ""} setDraft={(x) => setDrafts((d) => ({ ...d, [`${k}:${chatMode}`]: x }))}
+              onMore={voice && p !== null && p !== you && !bots.includes(p) ? () => { setWho(p); openChat(null); } : null}
+              onGroup={loud || !me?.alive || view.phase.kind === "over" ? null : p !== null && p !== you ? (view.players[p]?.alive ? () => { openChat(null); setPicking([p]); setTapping(false); } : null)
+                : k.startsWith("g:") ? () => { const m = membersOf(k).filter((x) => x !== you); openChat(null); setPicking(m); setTapping(true); } : null}
               onClose={() => { if (preset && asked) setSkipped((x) => [...x, asked.n]); openChat(null); }} />
           );
         })()}
-        {selfMenu && chatWith === null && (decision === "" || decision === chatAt) && !open && !giving && (
-          <SelfPanel lift={lift} tags={mine(you)} onTag={(x) => tag(you, x)} canGroup={Boolean(me?.alive) && view.players.filter((q) => q.alive && q.seat !== you).length >= 2}
-            onEveryone={() => openChat("all")} onGroup={() => { setSelfMenu(false); setPicking([]); setTapping(false); }} onClose={() => setSelfMenu(false)} />
-        )}
         {picking && !voting && !open && !giving && (
           <GroupPickPanel view={view} picked={picking} tapping={tapping} onAdd={() => setTapping(true)} onDone={() => setTapping(false)}
             onClose={() => { setPicking(null); setTapping(false); }}
@@ -427,7 +421,6 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
 
         {rolesOpen && <RolesSheet roles={view.rolesInPlay} onClose={() => setRolesOpen(false)} />}
         {/* the moment on the table (owner 2026-12-06: no films — the card flies between the lit players) */}
-        <FlyingCard spot={spot} you={you} n={view.players.length} />
         {/* your private result (Kundli, Talashi, Hera Pheri, Teer Kaman, Bhukamp), after its film — owner 2026-11-22 */}
         <SecretLayer view={view} hold={rolesOpen} />
         {settings && <SettingsSheet onClose={() => setSettings(false)} />}

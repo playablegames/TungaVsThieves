@@ -2,7 +2,7 @@
 // stand-ins, talk, play again — and that no phone ever sees what it shouldn't.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  act, addBot, chat, chatLimit, createBotGame, createRoom, getState, HttpError, joinRoom, peekRoom, reclaim, rematch,
+  act, addBot, announce, chat, chatLimit, createBotGame, createRoom, getState, HttpError, joinRoom, peekRoom, reclaim, rematch,
   removeBot, renameSeat, startGame, sweep, tick, whisper,
 } from "./game";
 import { memoryStore } from "./store";
@@ -251,6 +251,30 @@ describe("chat", () => {
     const heard = (await row(code)).state!.events.filter((e) => e.type === "heard");
     expect(heard.map((e) => e.data)).toEqual([{ seat: me, talks: [{ t: "accuse", target: other.seat }] }]);
     expect(heard[0].msg).toBe(""); // nothing is shown for it: people read the words themselves
+  });
+});
+
+describe("announce (owner 2026-12-07)", () => {
+  it("said to everyone about one player; a dropdown sentence tags the seat; bots hear it; a lie is allowed", async () => {
+    const { code, token } = await createBotGame("Asha", 4); await startGame(code, token);
+    chatLimit.gapMs = 0;
+    const r = await row(code), me = r.lobby.findIndex((p) => p.token === token);
+    const other = r.state!.players.find((p) => p.seat !== me)!;
+    const name = other.name.replace(/\s*🤖/u, "");
+    const role = r.state!.rolesInPlay.find((x) => x !== other.role)!; // a lie
+    await announce(code, token, other.seat, `${name} is ${role}`);
+    await announce(code, token, me, "I have no Stone");
+    await announce(code, token, other.seat, "he was quiet all game");
+    const s = (await row(code)).state!;
+    const said = s.events.filter((e) => e.type === "announce");
+    expect(said.map((e) => [e.to, e.msg, e.data])).toEqual([
+      ["all", `${name} is ${role}`, { seat: me, about: other.seat, tag: { role } }],
+      ["all", "I have no Stone", { seat: me, about: me, tag: { stone: "NONE" } }],
+      ["all", "he was quiet all game", { seat: me, about: other.seat }],
+    ]);
+    expect(s.events.filter((e) => e.type === "heard").length).toBeGreaterThanOrEqual(2);
+    await fails(announce(code, token, 99, "hi"), 422);
+    await fails(announce(code, token, me, "   "), 400);
   });
 });
 

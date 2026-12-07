@@ -69,6 +69,9 @@ export const api = {
     call(`/api/games/${code}/whisper`, { method: "POST", token, body: JSON.stringify({ to, talk }) }),
   chat: (code: string, token: string, text: string) =>
     call(`/api/games/${code}/chat`, { method: "POST", token, body: JSON.stringify({ text }) }),
+  /** (owner 2026-12-07) say it to everyone, about one player (or yourself) */
+  announce: (code: string, token: string, about: number, text: string) =>
+    call(`/api/games/${code}/chat`, { method: "POST", token, body: JSON.stringify({ about, text }) }),
   state: (code: string, token: string, since: number) => call<ClientState>(`/api/games/${code}/state?since=${since}`, { token }),
   log: (code: string, token: string) => call<unknown>(`/api/games/${code}/log`, { token }),
 };
@@ -230,6 +233,11 @@ export function useGame(code: string) {
     try { await api.chat(code, token, text); await refresh(); return true; } catch (e) { setError((e as Error).message); return false; }
   }, [code, token, refresh]);
 
+  const announce = useCallback(async (about: number, text: string) => {
+    if (!token) return false;
+    try { await api.announce(code, token, about, text); await refresh(); return true; } catch (e) { setError((e as Error).message); return false; }
+  }, [code, token, refresh]);
+
   const whisper = useCallback(async (to: number | number[], text: string) => {
     if (!token) return false;
     try { await api.whisper(code, token, to, text); await refresh(); return true; } catch (e) { setError((e as Error).message); return false; }
@@ -241,5 +249,5 @@ export function useGame(code: string) {
   }, [code, token, refresh]);
 
   const now = () => Date.now() + skew.current;
-  return { hydrated, token, state, messages, error, setError, act, say, whisper, tellTo, reclaim, refresh, now };
+  return { hydrated, token, state, messages, error, setError, act, say, announce, whisper, tellTo, reclaim, refresh, now };
 }

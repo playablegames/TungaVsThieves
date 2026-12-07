@@ -4,13 +4,11 @@
 /* eslint-disable @next/next/no-img-element */
 import { CARD_BACK, roleArt } from "@/components/CardIcon";
 import { isThiefRole, type Note } from "./knowledge";
-import { tagColour } from "./ProfileBox";
-import type { Claim } from "./knowledge";
 import { W, seatSpot } from "./layout";
 
 export interface SeatInfo { seat: number; name: string; alive: boolean; cards?: number; role?: string | null; hand?: string[] | null }
 
-export function Seats({ clock = null, spot = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, saying = {}, notes = {}, whispering = [], unread = {}, says = {} }: {
+export function Seats({ clock = null, spot = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, saying = {}, notes = {}, whispering = [], unread = {}, claims = {} }: {
   players: SeatInfo[]; you: number; myRole: string | null; active: number[];
   /** (owner 2026-12-06) a moment on the table: these seats glow, everyone else dims */
   spot?: number[] | null;
@@ -36,8 +34,8 @@ export function Seats({ clock = null, spot = null, players, you, myRole, active,
   onSeat?: (seat: number) => void;
   /** what only YOU know about them, kept all game (knowledge.ts): role from Kundli / Teer Kaman, cards seen or passed */
   notes?: Record<number, Note>;
-  /** PUBLIC TAGS: what the table has said about them (who said each), everyone sees it */
-  says?: Record<number, Partial<Record<Claim, number[]>>>;
+  /** ANNOUNCED (owner 2026-12-07): a role or Stone said out loud about them, with who said it — "Daku · Moon" */
+  claims?: Record<number, string[]>;
   /** they whispered just now (everyone sees THAT, never what) */
   whispering?: number[];
   /** whispers from them you haven't opened */
@@ -60,7 +58,7 @@ export function Seats({ clock = null, spot = null, players, you, myRole, active,
         const ring = (talk ? "0 0 0 5px rgba(126,224,161,.95), 0 0 18px rgba(126,224,161,.7), " : "") + (pick ? "0 0 0 3px #f7bb1f, 0 0 26px rgba(247,187,31,.95)" : turn ? "0 0 0 2.5px #f7bb1f, 0 0 22px rgba(247,187,31,.8)" : me ? "0 0 0 2px #f7bb1f" : "0 0 0 1.5px rgba(247,187,31,.55)");
         return (
           <div key={p.seat} className="absolute z-[2] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
-            onClick={onSeat ? () => onSeat(p.seat) : undefined} role={onSeat ? "button" : undefined} aria-label={onSeat ? `${p.name}: chat and tags` : undefined}
+            onClick={onSeat ? () => onSeat(p.seat) : undefined} role={onSeat ? "button" : undefined} aria-label={onSeat ? `${p.name}: chat or announce` : undefined}
             style={{ left: x, top: y, opacity: (p.alive ? 1 : 0.4) * (spot && !lit ? 0.3 : 1), filter: p.alive ? undefined : "grayscale(1)", transition: "opacity .25s ease-out" }}>
             <div className="relative">
               {/* (owner 2026-12-06) a woven mat on the ground under every player, with its shadow — nobody floats */}
@@ -99,7 +97,7 @@ export function Seats({ clock = null, spot = null, players, you, myRole, active,
                 // their role, pinned on their card for the rest of the game (only on your phone)
                 <span className="absolute inset-x-[-10px] bottom-[18px] truncate rounded-md px-1 py-[1px] text-center text-[11px] font-bold"
                   style={isThiefRole(notes[p.seat].role!) ? { background: "#3a0d10f0", color: "#ff8a7a", boxShadow: "inset 0 0 0 1px #ff8a7a" } : { background: "#2a1d04f0", color: "#f7bb1f", boxShadow: "inset 0 0 0 1px #f7bb1f" }}
-                  aria-label={`You know ${p.name} is ${notes[p.seat].role}`}>{notes[p.seat].role}</span>
+                  aria-label={`You know ${p.name} is ${notes[p.seat].role}`}>✓ {notes[p.seat].role}</span>
               )}
               {reveal && (p.hand ?? []).some((c) => c === "TUNGA_STONE" || c === "BHADRA_STONE") && (
                 // THE END (owner 2026-11-23: "I was instinctively searching where the Stone was"): the Stones they held, above their card
@@ -131,12 +129,11 @@ export function Seats({ clock = null, spot = null, players, you, myRole, active,
               style={{ color: me ? "#f7bb1f" : turn ? "#ffe7a6" : "#fff", boxShadow: `inset 0 0 0 ${me || turn ? 1.5 : 1}px rgba(247,187,31,${me || turn ? 1 : 0.55})` }}>
               {me ? `${p.name} · you` : p.name}
             </div>
-            {says[p.seat] && Object.keys(says[p.seat]).length > 0 && (
-              // PUBLIC TAGS: said out loud (a claim, not a fact) — the count is how many players said it
-              <div className="mt-0.5 flex max-w-[136px] flex-wrap justify-center gap-[3px]">
-                {(Object.entries(says[p.seat]) as [Claim, number[]][]).map(([t, who]) => (
-                  <span key={t} className="rounded-full bg-[#021230f0] px-1.5 text-[10px] font-semibold leading-[16px]" style={{ color: tagColour(t), boxShadow: `inset 0 0 0 1px ${tagColour(t)}80` }}
-                    aria-label={`${who.length} said ${p.name}: ${t}`}>{t}{who.length > 1 ? ` ${who.length}` : ""}</span>
+            {(claims[p.seat] ?? []).length > 0 && (
+              // ANNOUNCED: said out loud (true or a lie), with who said it
+              <div className="mt-0.5 flex max-w-[136px] flex-col items-center gap-[2px]">
+                {claims[p.seat].map((t) => (
+                  <span key={t} className="max-w-[136px] truncate rounded-full bg-[#021230f0] px-1.5 text-[10.5px] font-semibold leading-[16px] text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(255,231,166,.4)]">{t}</span>
                 ))}
               </div>
             )}

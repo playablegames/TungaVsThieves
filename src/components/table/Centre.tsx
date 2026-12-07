@@ -87,9 +87,10 @@ export function Centre({ view, onRoles }: { view: View; onRoles?: () => void }) 
       <span className="absolute -top-[5px] left-1/2 size-2.5 -translate-x-1/2 rotate-45 bg-[#f7bb1f]" aria-hidden />
       <span className="absolute -bottom-[5px] left-1/2 size-2.5 -translate-x-1/2 rotate-45 bg-[#f7bb1f]" aria-hidden />
       {/* the round lives here (owner 2026-11-23); tap = roles */}
-      <p className="relative font-[family-name:var(--font-cinzel)] text-[11px] font-bold tracking-[1.5px] text-[#f7bb1f]">
-        ROUND {view.round} OF {view.rounds}
-        <span className="absolute right-0 top-1/2 flex size-[15px] -translate-y-1/2 items-center justify-center rounded-full font-[family-name:var(--font-poppins)] text-[10px] font-bold tracking-normal text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(255,231,166,.6)]" aria-label="roles">i</span>
+      {/* (owner 2026-12-07) ROLES lives here, in the middle */}
+      <p className="flex items-center justify-between font-[family-name:var(--font-cinzel)] text-[11px] font-bold tracking-[1.2px] text-[#f7bb1f]">
+        <span>ROUND {view.round}/{view.rounds}</span>
+        <span className="rounded-full px-2 py-[1px] text-[10.5px] tracking-[1px] text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.7)]" aria-label="Roles in play">ROLES</span>
       </p>
       {/* what just happened: two lines at most, so the box keeps its size */}
       <p key={last?.n ?? -1} className="tt-pop mt-1.5 line-clamp-2 flex min-h-[38px] items-center justify-center text-[14px] font-semibold leading-[19px] text-white">
