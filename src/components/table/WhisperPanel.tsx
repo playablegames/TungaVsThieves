@@ -4,6 +4,7 @@
 // what they announced, what they whispered to you, and what only you saw about them (your Kundli, Talashi, ...). So you
 // can check a claim against what they said. No times, no emoji, no quick buttons: type, or fill the box from the two
 // dropdowns ("Raju is [role]", "has [Stone]").
+//   · the dropdowns are in Announce only (owner 2026-12-07: a private chat talks TO them)
 //   · tap a seat → Chat (only they read it) or Announce (everyone reads it, in their chat with that player)
 //   · your own seat → Announce (about you) or Group
 //   · the table stays on top, shrunk in place (Table.tsx); the keyboard never pushes the chat into the table
@@ -326,7 +327,8 @@ export function ChatPanel({ view, chat, mode, top, lift, onSend, onClose, onMore
       </div>
       {ask && <p className="shrink-0 px-3 pb-1 text-center text-[12.5px] font-semibold text-[#f7bb1f]">{ask}</p>}
       {/* the two dropdowns fill the box; hidden while the keyboard is up */}
-      {!typing && !group && onSend && person !== null && (
+      {/* (owner 2026-12-07) only when announcing: in a private chat you talk TO them */}
+      {!typing && loud && onSend && person !== null && (
         <div className="flex shrink-0 items-center gap-2 px-2.5 pb-1.5 text-[13px] text-[#ffe7a6]">
           <span className="shrink-0">{isWord}</span>
           <select aria-label={isWord} className={select} value="" onChange={(e) => { if (e.target.value) setDraft(`${isWord} ${e.target.value}`); }}>
