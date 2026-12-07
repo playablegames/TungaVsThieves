@@ -46,20 +46,20 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
       { n: 9, to: [0], type: "talashi", msg: "x", data: { target: 1, cards: ["TUNGA_STONE"] } },
       ev(10, "whisper_seen", "Tinku whispers to Shyam.", { seat: 1, to: 2 }),
     ]);
-    expect(chatLines(g, "p:1").map((l) => [l.from, l.kind, l.text])).toEqual([
-      [1, "move", "Round 1 · Passed 3 cards"],
-      [1, "talk", "I am Kisaan"],
-      [3, "move", "Round 2 · Played Kundli on Tinku"],
-      [3, "announce", "Tinku is Daku"],
-      [1, "announce", "Golu is lying"],
-      [0, "secret", "Tinku holds Tunga Stone"],
-      [1, "move", "Round 2 · Whispered to Shyam"],
+    expect(chatLines(g, "p:1").map((l) => `${l.lead} ${l.text} R${l.round}`)).toEqual([
+      "Tinku passed 3 cards R1",
+      "Tinku says: I am Kisaan R1",
+      "Golu played Kundli on Tinku R2",
+      "Golu claims: Tinku is Daku R2",
+      "Tinku claims: Golu is lying R2",
+      "Only you saw: Tinku holds Tunga Stone R2",
+      "Tinku whispered to Shyam R2",
     ]);
     expect(seatClaims(g)).toEqual({ 1: ["Daku · Golu"] });
   });
   it("your own file: what you announced", () => {
     const g = view([ev(1, "announce", "I am Kisaan", { seat: 0, about: 0, tag: { role: "Kisaan" } })]);
-    expect(chatLines(g, SELF).map((l) => l.text)).toEqual(["I am Kisaan"]);
+    expect(chatLines(g, SELF).map((l) => `${l.lead} ${l.text}`)).toEqual(["You claim: I am Kisaan"]);
     expect(seatClaims(g)).toEqual({ 0: ["Kisaan · you"] });
   });
   it("a private result about someone else is never in this chat", () => {
