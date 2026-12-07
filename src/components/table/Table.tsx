@@ -11,7 +11,8 @@ import { type Card, type Move, type Talk } from "@/rules/game";
 import type { TableView } from "@/server/game";
 import { Centre } from "./Centre";
 import { RolesSheet } from "./RolesSheet";
-import { FlyingCard, useSpotlight } from "./Spotlight";
+import { FlyingCard, LightPools, useSpotlight } from "./Spotlight";
+import { RectTable } from "./RectTable";
 import { notes as knownNotes } from "./knowledge";
 import { SecretLayer } from "./SecretLayer";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
@@ -249,8 +250,12 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   const panelOn = chatShown || picking !== null;
   // (owner 2026-12-07) THE TABLE NEVER LEAVES: while you chat it shrinks in place at the top (every seat where it was),
   // and the chat takes the rest; with the keyboard up both fit in the space above it
-  const chatK = chatShown ? (lift > 0 ? Math.max(0.24, ((H - lift) * 0.36) / HAND_TOP) : 0.46) : 1;
-  const chatTop = Math.round(HAND_TOP * chatK) + 2;
+  // (owner 2026-12-07 "make it rectangle, why are you just squeezing") while you chat, the table becomes a long
+  // rectangle on top, players in two rows; with the keyboard up it gets shorter
+  const chatTop = lift > 0 ? Math.round(Math.max(150, (H - lift) * 0.34)) : 262;
+  // (owner 2026-12-07 "make the players very dim and just highlight the active players") who is lit right now
+  const acting = activeSeats(view);
+  const lit = view.phase.kind === "over" ? null : spot?.seats ?? (acting.length === 1 ? acting : null);
   useTableSounds(view, left);
 
   // your cards in their printed near-square shape: big when you hold 2, smaller and overlapping when you hold 5
@@ -264,9 +269,14 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
     <div className="fixed inset-0 overflow-hidden bg-[#15142c]">
       <div className="absolute left-1/2 top-1/2 origin-center" style={{ width: W, height: H, transform: `translate(-50%,-50%) scale(${scale})`, fontFamily: "var(--font-poppins), Poppins, sans-serif" }}>
         <VillageScene />
-        {chatShown && <div className="absolute inset-x-0 top-0 z-[1]" style={{ height: chatTop, background: "rgba(2,8,24,.35)" }} aria-hidden />}
+        {chatShown && (
+          <RectTable view={view} height={chatTop} active={acting} lit={lit} notes={knownNotes(view.events, you)} unread={unread}
+            clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null}
+            onSeat={(s) => { play("tap"); if (s === you) openChat(SELF, "announce"); else openChat(personKey(s), "chat"); }} />
+        )}
 
-        <div className="absolute inset-0 z-[2] origin-top transition-transform duration-200 ease-out" style={chatShown ? { transform: `scale(${chatK})` } : undefined}>
+        <div className="absolute inset-0 z-[2]" style={chatShown ? { visibility: "hidden" } : undefined}>
+        {lit && <LightPools seats={lit} you={you} n={view.players.length} />}
         <div className="absolute inset-x-3.5 top-3 z-10 flex h-[46px] items-center justify-between">
           <div className="flex gap-2">
             {voice && <MicButton voice={voice} />}
@@ -287,7 +297,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         </div>
 
         <Centre view={view} onRoles={() => { play("tap"); setRolesOpen(true); }} />
-        <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims}
+        <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims}
           onSeat={!open && !voting && !giving && up.length === 0 ? (s) => {
             play("tap");
             // making a group: a tap adds or removes a living player
@@ -422,7 +432,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         {rolesOpen && <RolesSheet roles={view.rolesInPlay} onClose={() => setRolesOpen(false)} />}
         {/* the moment on the table (owner 2026-12-06: no films — the card flies between the lit players) */}
         {/* your private result (Kundli, Talashi, Hera Pheri, Teer Kaman, Bhukamp), after its film — owner 2026-11-22 */}
-        <SecretLayer view={view} hold={rolesOpen} />
+        <SecretLayer view={view} hold={rolesOpen || chatShown} />
         {settings && <SettingsSheet onClose={() => setSettings(false)} />}
 
       </div>

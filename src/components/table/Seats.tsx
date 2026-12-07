@@ -8,10 +8,12 @@ import { W, seatSpot } from "./layout";
 
 export interface SeatInfo { seat: number; name: string; alive: boolean; cards?: number; role?: string | null; hand?: string[] | null }
 
-export function Seats({ clock = null, spot = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, saying = {}, notes = {}, whispering = [], unread = {}, claims = {} }: {
+export function Seats({ clock = null, spot = null, lit = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, saying = {}, notes = {}, whispering = [], unread = {}, claims = {} }: {
   players: SeatInfo[]; you: number; myRole: string | null; active: number[];
   /** (owner 2026-12-06) a moment on the table: these seats glow, everyone else dims */
   spot?: number[] | null;
+  /** (owner 2026-12-07 "make the players very dim and just highlight the active players") only these are lit */
+  lit?: number[] | null;
   /** (owner 2026-12-06: "it should be clear whose turn, how much time left") the countdown, shown on the active seat */
   clock?: { left: number; total: number } | null;
   /** the lobby: seats round the table, counting the empty ones (default: the players) */
@@ -51,15 +53,16 @@ export function Seats({ clock = null, spot = null, players, you, myRole, active,
         const me = p.seat === you;
         const face = me ? roleArt(myRole) : reveal ? roleArt(p.role) : null;
         if (me && hideYou) return null;
-        const lit = spot?.includes(p.seat) ?? false;
-        const pick = picked.includes(p.seat) || lit;
+        const inSpot = spot?.includes(p.seat) ?? false;
+        const pick = picked.includes(p.seat) || inSpot;
+        const dark = Boolean(lit) && !lit!.includes(p.seat) && !picked.includes(p.seat);
         const talk = talking.includes(p.seat);
         const hush = whispering.includes(p.seat);
         const ring = (talk ? "0 0 0 5px rgba(126,224,161,.95), 0 0 18px rgba(126,224,161,.7), " : "") + (pick ? "0 0 0 3px #f7bb1f, 0 0 26px rgba(247,187,31,.95)" : turn ? "0 0 0 2.5px #f7bb1f, 0 0 22px rgba(247,187,31,.8)" : me ? "0 0 0 2px #f7bb1f" : "0 0 0 1.5px rgba(247,187,31,.55)");
         return (
           <div key={p.seat} className="absolute z-[2] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
             onClick={onSeat ? () => onSeat(p.seat) : undefined} role={onSeat ? "button" : undefined} aria-label={onSeat ? `${p.name}: chat or announce` : undefined}
-            style={{ left: x, top: y, opacity: (p.alive ? 1 : 0.4) * (spot && !lit ? 0.3 : 1), filter: p.alive ? undefined : "grayscale(1)", transition: "opacity .25s ease-out" }}>
+            style={{ left: x, top: y, opacity: (p.alive ? 1 : 0.4) * (dark ? 0.26 : 1), filter: !p.alive ? "grayscale(1)" : dark ? "grayscale(.55) brightness(.8)" : undefined, transition: "opacity .45s ease-out, filter .45s ease-out" }}>
             <div className="relative">
               {/* (owner 2026-12-06) a woven mat on the ground under every player, with its shadow — nobody floats */}
               <span aria-hidden className="pointer-events-none absolute left-1/2 top-[50px] h-[44px] w-[84px] -translate-x-1/2 rounded-[10px]"

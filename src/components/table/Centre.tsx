@@ -12,7 +12,7 @@ type Ev = View["events"][number];
 export const ANNOUNCE = new Set(["play", "pass", "out", "teer_kaman", "dal_badal", "round", "over", "gift", "ballot", "tie"]);
 
 /** the top line — what just happened: "Shyam passed", "Asha played KUNDLI on Om" (card name in gold caps) */
-function Said({ e, names }: { e: Ev; names: string[] }) {
+export function Said({ e, names }: { e: Ev; names: string[] }) {
   const d = (e.data ?? {}) as { seat?: number; target?: number; for?: number | null; card?: Card };
   // (owner 2026-12-06: "clean simple updates") one plain sentence; the card name in gold
   if (e.type === "play" && typeof d.seat === "number") {
@@ -27,7 +27,7 @@ function Said({ e, names }: { e: Ev; names: string[] }) {
 }
 
 /** the bottom line — who the game waits on now, big; plus a small hint when it helps (owner 2026-11-24 sketch) */
-function next(v: View): { big: string; hint?: string; mine: boolean } {
+export function next(v: View): { big: string; hint?: string; mine: boolean } {
   const ph = v.phase, nm = (s: number) => (v.players[s]?.name ?? "").toUpperCase();
   const living = v.players.filter((p) => p.alive).length;
   switch (ph.kind) {

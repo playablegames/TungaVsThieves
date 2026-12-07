@@ -54,3 +54,20 @@ export function FlyingCard({ spot, you, n }: { spot: Spot | null; you: number; n
     </div>
   );
 }
+
+/** THE LIGHT (owner 2026-12-07 "make the game cinematic"): a warm pool of lamp light on the ground under each lit
+ *  player; it slides to the next player when the turn moves */
+export function LightPools({ seats, you, n }: { seats: number[]; you: number; n: number }) {
+  return (
+    <>
+      {seats.slice(0, 4).map((s, i) => {
+        const { x, y } = seatSpot(s, you, n);
+        return (
+          <div key={i} aria-hidden className="pointer-events-none absolute z-[1] -translate-x-1/2 -translate-y-1/2 rounded-full"
+            style={{ left: x, top: y + 22, width: 320, height: 270, transition: "left .6s cubic-bezier(.3,.7,.3,1), top .6s cubic-bezier(.3,.7,.3,1)",
+              background: "radial-gradient(farthest-side, rgba(255,205,120,.7), rgba(255,165,65,.5) 45%, rgba(255,135,40,.22) 72%, rgba(255,120,30,0) 100%)" }} />
+        );
+      })}
+    </>
+  );
+}

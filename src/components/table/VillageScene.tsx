@@ -17,6 +17,14 @@ function Dancer({ i, n }: { i: number; n: number }) {
   );
 }
 
+/** the lit windows, doors and diyas of the houses in courtyard.webp (884×1768 → table units ÷2): x, y, glow radius,
+ *  and a cycle length + start so each one goes dark and comes back at its own time */
+const HOUSE_LIGHTS: [number, number, number, number, number][] = [
+  [209, 48, 16, 13, 2], [279, 62, 22, 17, 9], [303, 57, 15, 11, 5], [304, 91, 14, 19, 12],
+  [21, 178, 22, 15, 7], [27, 200, 13, 21, 3], [426, 212, 22, 12, 10], [416, 229, 13, 16, 1],
+  [6, 492, 20, 18, 6], [12, 512, 12, 14, 11], [436, 528, 20, 20, 4], [430, 552, 12, 13, 8],
+];
+
 export function VillageScene() {
   const diyas = Array.from({ length: 8 }, (_, i) => {
     const a = Math.PI / 2 + Math.PI / 8 + (i * Math.PI) / 4;
@@ -32,6 +40,9 @@ export function VillageScene() {
           <stop offset="0" stopColor="#0a2258" /><stop offset=".13" stopColor="#0d2a66" /><stop offset=".19" stopColor="#0a2152" />
           <stop offset=".2" stopColor="#15193a" /><stop offset=".5" stopColor="#191a37" /><stop offset="1" stopColor="#15142c" />
         </linearGradient>
+        <radialGradient id="tt-lamp"><stop offset="0" stopColor="#ffd27a" stopOpacity=".95" /><stop offset=".35" stopColor="#ff9a32" stopOpacity=".45" /><stop offset="1" stopColor="#ff7a1e" stopOpacity="0" /></radialGradient>
+        <radialGradient id="tt-shade"><stop offset="0" stopColor="#02040a" stopOpacity=".9" /><stop offset="1" stopColor="#02040a" stopOpacity="0" /></radialGradient>
+        <radialGradient id="tt-vignette" cx=".5" cy=".4" r=".75"><stop offset=".45" stopColor="#000" stopOpacity="0" /><stop offset=".85" stopColor="#000" stopOpacity=".55" /><stop offset="1" stopColor="#000" stopOpacity=".8" /></radialGradient>
         <radialGradient id="tt-fire" cx=".5" cy={CY / H} r=".5" gradientTransform={`translate(.5 ${CY / H}) scale(1.4 .6) translate(-.5 ${-CY / H})`}>
           <stop offset="0" stopColor="#ff9628" stopOpacity=".24" /><stop offset=".55" stopColor="#ff781e" stopOpacity=".07" /><stop offset="1" stopColor="#ff781e" stopOpacity="0" />
         </radialGradient>
@@ -39,6 +50,16 @@ export function VillageScene() {
       {/* (owner 2026-12-06: "I hate that profiles are floating in air") the courtyard seen from ABOVE: mud ground, hut
           roofs and palms only round the edges, no sky — the players sit on the ground (Seats draws a mat under each) */}
       <image href="/art/courtyard.webp" width={W} height={H} preserveAspectRatio="xMidYMid slice" />
+      {/* (owner 2026-12-07 "make the game cinematic") night falls: the whole courtyard darker, the edges near black,
+          and the houses' lights switching on and off by themselves */}
+      <rect width={W} height={H} fill="#03060f" opacity={0.5} />
+      {HOUSE_LIGHTS.map(([x, y, r, dur, delay], i) => (
+        <g key={i}>
+          <circle className="tt-lamp-off" style={{ animationDuration: `${dur}s`, animationDelay: `-${delay}s` }} cx={x} cy={y} r={r * 0.9} fill="url(#tt-shade)" />
+          <circle className="tt-lamp" style={{ animationDuration: `${dur}s`, animationDelay: `-${delay}s` }} cx={x} cy={y} r={r} fill="url(#tt-lamp)" />
+        </g>
+      ))}
+      <rect width={W} height={H} fill="url(#tt-vignette)" />
 
       <circle cx={W / 2} cy={CY} r={R} fill="url(#tt-dusk)" stroke={GOLD} strokeOpacity={0.7} strokeWidth={2} />
       <circle cx={W / 2} cy={CY} r={R - 6} fill="none" stroke={CHALK} strokeOpacity={0.35} />
