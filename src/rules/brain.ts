@@ -599,21 +599,24 @@ export class Brain {
   /** BOT_LOGIC §3: a villager says only what it saw; a thief lies that fit the table */
   private speakAboutRole(s: State, t: number, role: string, r: R) {
     const mine = this.side(s), theirs = sideOf(role);
-    // a villager says exactly what it saw — "I checked X: Teacher" — so the village can count roles off for Teer Kaman
-    // (owner 2026-11-22) a villager's role is NEVER named out loud (it hands the thieves a Teer Kaman name): "with the village"
+    // (owner 2026-12-07: "either I will say the role or stay silent") a Kundli claim always names the exact role — true
+    // or a lie — never a vague "with the village" / "a thief". Silence is the other choice.
+    const villagerRole = () => { const vs = [...new Set(s.rolesInPlay)].filter((x) => sideOf(x) === "V"); return vs[Math.floor(next(r) * vs.length)] ?? "Kisaan"; };
+    const thiefRole = () => THIEF_ROLES.find((x) => s.rolesInPlay.includes(x)) ?? "Chor";
     if (mine === "V") {
-      // [24] a skilled villager keeps a found thief for a trusted neighbour first (the thieves can't see who knows)
-      // (owner 2026-12-06) bots whisper to ANY player, not only the one beside them
+      // [24] a skilled villager keeps a found thief for a trusted player first (the thieves can't see who knows)
       const nb = living(s).map((q) => q.seat).filter((x) => x !== this.seat && x !== t && this.trusts(s, x));
       if (theirs === "T" && nb.length && this.roll(`hold:${t}`) < this.rate("hold")) { this.tells.push({ to: nb[0], talk: { t: "saw_role", target: t, role } }); return; }
-      this.out.push(theirs === "T" || TRY.includes("k") ? { t: "saw_role", target: t, role } : { t: "vouch", target: t }); return;
+      // a villager's role named out loud hands the thieves a Teer Kaman name (owner 2026-11-22): so about half the time, silence
+      if (theirs === "V" && this.roll(`quiet:${t}`) < 0.5) return;
+      this.out.push({ t: "saw_role", target: t, role }); return;
     }
-    // (owner 2026-11-21) the thieves' counter: a thief almost always LIES about its Kundli, so the village can't trust every report
-    if (next(r) > Math.max(this.skill.lies, 0.85)) { this.out.push({ t: "vouch", target: t }); return; }
-    if (theirs === "T") { this.out.push({ t: "vouch", target: t }); return; } // cover a partner: "with the village"
-    if (theirs === "V") this.out.push({ t: "saw_role", target: t, role: THIEF_ROLES.find((x) => s.rolesInPlay.includes(x)) ?? "Chor" }); // frame
-    else this.out.push({ t: "vouch", target: t }); // cover a partner it just found
+    // (owner 2026-11-21) the thieves' counter: a thief almost always LIES about its Kundli, with a named role
+    if (next(r) > Math.max(this.skill.lies, 0.85)) return; // now and then it keeps quiet
+    if (theirs === "T") { this.out.push({ t: "saw_role", target: t, role: villagerRole() }); return; } // cover a partner
+    this.out.push({ t: "saw_role", target: t, role: thiefRole() }); // frame a villager
   }
+
 
   private noteAnswer(k: Talk, n: number) {
     if (k.t === "claim" || (k.t === "vouch" && k.target === this.seat)) this.answeredAt.role = n;
@@ -833,8 +836,9 @@ export class Brain {
       this.played.add("outtell");
       for (const [k, role] of Object.entries(this.known)) {
         const x = Number(k); if (x === this.seat || !s.players[x]?.alive) continue;
-        if (mine === "V") say(sideOf(role) === "T" ? { t: "saw_role", target: x, role } : { t: "vouch", target: x });
-        else if (sideOf(role) === "V") say({ t: "accuse", target: x });
+        // (owner 2026-12-07) the exact role or nothing: a villager tells the truth, a thief frames with a named thief role
+        if (mine === "V") say({ t: "saw_role", target: x, role });
+        else if (sideOf(role) === "V") say({ t: "saw_role", target: x, role: THIEF_ROLES.find((y) => s.rolesInPlay.includes(y)) ?? "Chor" });
       }
       return;
     }

@@ -55,10 +55,11 @@ export function keyOf(e: Ev, you: number): ChatKey | null {
   return null;
 }
 
+const noBot = (t: string) => t.replace(/\s*🤖/gu, ""); // (owner 2026-12-07) chat is text only
 const textOf = (e: Ev) => {
-  if (e.type !== "say" && e.type !== "chat") return e.msg;
+  if (e.type !== "say" && e.type !== "chat") return noBot(e.msg);
   const i = e.msg.indexOf(":");
-  return i >= 0 ? e.msg.slice(i + 1).trim() : e.msg;
+  return noBot(i >= 0 ? e.msg.slice(i + 1).trim() : e.msg);
 };
 const cn = (c: Card) => CARD[c]?.name ?? c;
 const list = (cs: Card[]) => (cs.length ? cs.map(cn).join(", ") : "nothing");
@@ -119,6 +120,8 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
   for (const e of view.events) {
     const d = (e.data ?? {}) as D;
     if (e.type === "round") { if (seenRound) round++; seenRound = true; continue; }
+    // a whisper you are in is already in the notebook as words: skip its "whispered to" line
+    if (e.type === "whisper_seen" && (d.seat === you || d.to === you || (Array.isArray(d.group) && d.group.includes(you)))) continue;
     if (p !== null) {
       const m = moveOf(e, name);
       if (m) { if (m.seats.includes(p)) add({ n: e.n, from: m.actor, lead: Name(m.actor), text: m.text, kind: "move" }); continue; }
@@ -131,7 +134,7 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
       }
     }
     if (e.type === "whisper" && key !== SELF && keyOf(e, you) === key)
-      add({ n: e.n, from: d.seat!, lead: d.seat === you ? "You:" : `${Name(d.seat!)} says:`, text: e.msg, kind: "talk", ask: d.talk?.t === "ask" ? d.talk : undefined });
+      add({ n: e.n, from: d.seat!, lead: d.seat === you ? "You:" : `${Name(d.seat!)} says:`, text: noBot(e.msg), kind: "talk", ask: d.talk?.t === "ask" ? d.talk : undefined });
   }
   return out;
 }

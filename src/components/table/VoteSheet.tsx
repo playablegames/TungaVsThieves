@@ -3,8 +3,7 @@
 // (rule 3.4): every vote shows live — a red count on each name, a ✓ on who has voted, and who voted whom — and you
 // can tap another name to change your vote until it closes. Name buttons only, never card backs. No tile for
 // yourself (no self vote). No X: you vote, or the clock runs out (no vote in time = no vote).
-import { useState } from "react";
-import type { Move, Talk } from "@/rules/game";
+import type { Move } from "@/rules/game";
 import type { TableView } from "@/server/game";
 import { HAND_TOP } from "./layout";
 
@@ -29,21 +28,7 @@ export function VoteSheet({ view, onMove }: { view: TableView; onMove: (m: Move)
   const count = liveCount(ph, view.extraVote);
   const others = view.players.filter((p) => p.alive && p.seat !== you);
   const hasExtra = view.extraVote === you;
-  // SAY OUT LOUD (owner 2026-12-01: "why didn't I have an option to say anything"): in every vote, one tap says a line to
-  // the whole table — bots hear it and may move their votes. About yourself: your role. About the player you vote for:
-  // a thief / has a Stone. Each line once per vote.
-  const [said, setSaid] = useState<string[]>([]);
-  const [roles, setRoles] = useState(false);
-  const myRole = view.players[you]?.role ?? null;
-  const target = mine?.for ?? null;
-  const tName = target !== null ? view.players[target]?.name ?? "" : "";
-  const claimed = said.find((k) => k.startsWith("me:"))?.slice(3) ?? null;
-  const say = (key: string, talk: Talk) => {
-    if (said.includes(key)) return;
-    setSaid((x) => [...x, key]);
-    onMove({ kind: "say", talk });
-  };
-  const line = { boxShadow: "inset 0 0 0 1.5px rgba(247,187,31,.6)" };
+  // (owner 2026-12-07) no quick lines here: you talk to everyone with Announce (tap a seat above)
   const cast = (to: number | null, extra = mine?.extra ?? false) => {
     if (mine && mine.for === to && Boolean(mine.extra) === extra) return;
     onMove({ kind: "vote", for: to, ...(extra && to !== null ? { extra: true } : {}) });
@@ -94,39 +79,7 @@ export function VoteSheet({ view, onMove }: { view: TableView; onMove: (m: Move)
           {mine?.extra ? "Extra vote ON — counts 2" : "Use my extra vote (counts 2)"}
         </button>
       )}
-      <div className="mt-3" role="group" aria-label="Say out loud">
-        <p className="text-center text-[11px] font-semibold uppercase tracking-[.14em] text-[#f7bb1f]">Say out loud</p>
-        {roles ? (
-          <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
-            {view.rolesInPlay.filter((r, i, a) => a.indexOf(r) === i).map((r) => (
-              <button key={r} onClick={() => { setRoles(false); say(`me:${r}`, { t: "claim", role: r }); }}
-                className="h-9 rounded-full px-3 text-[13px] font-semibold active:scale-95"
-                style={r === myRole ? { background: "#f7bb1f", color: "#2a1404" } : { color: "#ffe7a6", ...line }}>
-                {r}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-            <button onClick={() => setRoles(true)} disabled={claimed !== null}
-              className="h-10 truncate rounded-xl px-1 text-[12.5px] font-semibold text-[#ffe7a6] active:scale-95 disabled:opacity-50" style={line}>
-              {claimed ? `✓ I am ${claimed}` : "I am…"}
-            </button>
-            <button onClick={() => { if (target !== null) say(`thief:${target}`, { t: "accuse", target }); }}
-              disabled={target === null || said.includes(`thief:${target}`)}
-              className="h-10 truncate rounded-xl px-1 text-[12.5px] font-semibold text-[#ff9a8a] active:scale-95 disabled:opacity-50"
-              style={{ boxShadow: "inset 0 0 0 1.5px rgba(255,138,122,.6)" }}>
-              {target === null ? "…is a thief" : `${said.includes(`thief:${target}`) ? "✓ " : ""}${tName} is a thief`}
-            </button>
-            <button onClick={() => { if (target !== null) say(`stone:${target}`, { t: "stone", target, has: true }); }}
-              disabled={target === null || said.includes(`stone:${target}`)}
-              className="h-10 truncate rounded-xl px-1 text-[12.5px] font-semibold text-[#f7bb1f] active:scale-95 disabled:opacity-50" style={line}>
-              {target === null ? "…has a Stone" : `${said.includes(`stone:${target}`) ? "✓ " : ""}${tName} has a Stone`}
-            </button>
-          </div>
-        )}
-      </div>
-      <p className="mt-auto text-center text-[12px] text-[#ffe7a699]">{mine === undefined ? "Tap a player to vote, then say why" : "Tap another player to change your vote"}</p>
+      <p className="mt-auto text-center text-[12px] text-[#ffe7a699]">{mine === undefined ? "Tap a player to vote · tap a seat above to announce" : "Tap another player to change your vote"}</p>
     </div>
   );
 }

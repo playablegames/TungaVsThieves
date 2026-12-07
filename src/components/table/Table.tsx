@@ -283,23 +283,12 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
             {voice && <MicButton voice={voice} />}
             <GearButton onTap={() => setSettings(true)} />
           </div>
-          <div className="relative grid size-11 place-items-center font-[family-name:var(--font-cinzel)] text-[19px] font-bold text-[#f7bb1f]" aria-label={left !== null ? `${Math.ceil(left)} seconds left` : undefined}>
-            {left !== null && (
-              <>
-                <svg className="absolute inset-0" viewBox="0 0 44 44" aria-hidden>
-                  <circle cx={22} cy={22} r={19} fill="#021230" stroke="rgba(247,187,31,.2)" strokeWidth={3} />
-                  <circle cx={22} cy={22} r={19} fill="none" stroke="#f7bb1f" strokeWidth={3} strokeLinecap="round" transform="rotate(-90 22 22)"
-                    strokeDasharray={`${RING * Math.min(1, left / total)} 999`} />
-                </svg>
-                <span className="relative">{Math.ceil(left)}</span>
-              </>
-            )}
-          </div>
+          {/* (owner 2026-12-07 "why is timer twice") the clock lives only on the active player's seat */}
         </div>
 
         <Centre view={view} onRoles={() => { play("tap"); setRolesOpen(true); }} />
         <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims}
-          onSeat={!open && !voting && !giving && up.length === 0 ? (s) => {
+          onSeat={!open && !giving && up.length === 0 ? (s) => { // (owner 2026-12-07) seats stay tappable in a vote: announce from there
             play("tap");
             // making a group: a tap adds or removes a living player
             if (picking && tapping) { if (s !== you && view.players[s]?.alive) setPicking((x) => (x!.includes(s) ? x!.filter((y) => y !== s) : [...x!, s])); return; }
@@ -395,7 +384,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
           onMute={(on) => voice.mute(who, on)} onReport={(reason) => voice.report(who, reason)} onClose={() => setWho(null)} />}
         {box !== null && (() => {
           const self = box === you, over = view.phase.kind === "over";
-          const canTalk = !over && Boolean(me?.alive);
+          const canTalk = !over; // (owner 2026-12-07) out players chat and announce too
           return (
             <ProfileBox view={view} seat={box} unread={self ? 0 : unread[box] ?? 0} onClose={() => setBox(null)}
               onChat={self ? null : () => openChat(personKey(box), "chat")}
@@ -409,16 +398,17 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
           const k = chatWith, p = k === SELF ? you : chatPerson;
           const living = membersOf(k).filter((x) => x !== you && view.players[x]?.alive);
           const loud = chatMode === "announce";
-          const send = loud ? (onAnnounce && me?.alive && p !== null && view.phase.kind !== "over" ? (x: string) => onAnnounce(p, x) : null)
-            : !onWhisper || !me?.alive || view.phase.kind === "over" ? null
-            : p !== null && p !== you ? (view.players[p]?.alive ? (x: string) => onWhisper(p, x) : null)
-            : living.length ? (x: string) => onWhisper(membersOf(k).filter((y) => y !== you), x) : null;
+          // (owner 2026-12-07 "out players can chat and speak") nobody is read-only until the game is over
+          const send = loud ? (onAnnounce && p !== null && view.phase.kind !== "over" ? (x: string) => onAnnounce(p, x) : null)
+            : !onWhisper || view.phase.kind === "over" ? null
+            : p !== null && p !== you ? (x: string) => onWhisper(p, x)
+            : living.length || membersOf(k).length > 1 ? (x: string) => onWhisper(membersOf(k).filter((y) => y !== you), x) : null;
           return (
             <ChatPanel key={`${k}:${chatMode}`} view={view} chat={k} mode={chatMode} top={chatTop} lift={lift}
               ask={!loud && preset ? (preset === "role" ? "They ask: what is your role?" : "They ask: do you have a Stone?") : null}
               onSend={send} draft={drafts[`${k}:${chatMode}`] ?? ""} setDraft={(x) => setDrafts((d) => ({ ...d, [`${k}:${chatMode}`]: x }))}
               onMore={voice && p !== null && p !== you && !bots.includes(p) ? () => { setWho(p); openChat(null); } : null}
-              onGroup={loud || !me?.alive || view.phase.kind === "over" ? null : p !== null && p !== you ? (view.players[p]?.alive ? () => { openChat(null); setPicking([p]); setTapping(false); } : null)
+              onGroup={loud || view.phase.kind === "over" ? null : p !== null && p !== you ? () => { openChat(null); setPicking([p]); setTapping(false); }
                 : k.startsWith("g:") ? () => { const m = membersOf(k).filter((x) => x !== you); openChat(null); setPicking(m); setTapping(true); } : null}
               onClose={() => { if (preset && asked) setSkipped((x) => [...x, asked.n]); openChat(null); }} />
           );

@@ -624,8 +624,7 @@ export async function whisper(code: string, token: string | null, to: unknown, t
     if (Array.isArray(to)) {
       const others = [...new Set(to.map(Number))].filter((x) => x !== at);
       if (others.length < 2 || others.length > 5 || others.some((x) => !Number.isInteger(x) || !s.players[x])) throw new HttpError(422, "A group is 2 to 5 other players");
-      if (!s.players[at]?.alive) throw new HttpError(422, "You're out — you can still talk to everyone");
-      if (!others.some((x) => s.players[x].alive)) throw new HttpError(422, "Everyone else in this group is out");
+      // (owner 2026-12-07) out players chat too
       const group = [at, ...others].sort((a, b) => a - b);
       const talks = readWords(t, wordsContext(s, at));
       s.events.push({ n: s.events.length, to: group, type: "whisper", msg: t, data: { seat: at, group, ...(talks.length ? { talks } : {}) } });

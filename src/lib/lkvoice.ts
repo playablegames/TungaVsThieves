@@ -102,7 +102,7 @@ export class LiveKitVoice {
       }
     };
     try {
-      await join(passes.table, passes.alive);
+      await join(passes.table, true); // (owner 2026-12-07) out players speak too
       if (passes.gone) await join(passes.gone, true, true);
     } catch { this.stop(); this.set({ status: "unavailable" }); return; }
     if (gen !== this.gen) { this.stop(); return; }

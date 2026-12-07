@@ -32,8 +32,9 @@ export async function voicePasses(code: string, seat: number, name: string, aliv
   const base = `tunga-${code}`;
   return {
     url: process.env.LIVEKIT_URL!,
-    table: await pass(base, id, name, alive),
-    gone: alive ? null : await pass(`${base}-gone`, id, name, true),
+    // (owner 2026-12-07 "out players can chat and speak") everyone speaks at the table, out or not
+    table: await pass(base, id, name, true),
+    gone: null,
     alive,
   };
 }
