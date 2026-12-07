@@ -275,7 +275,8 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
             onSeat={(s) => { play("tap"); if (s === you) openChat(SELF, "announce"); else openChat(personKey(s), "chat"); }} />
         )}
 
-        <div className="absolute inset-0 z-[2]" style={chatShown ? { visibility: "hidden" } : undefined}>
+        {/* the round table — only above your hand, so it never sits over your cards (they must stay tappable) */}
+        <div className="absolute inset-x-0 top-0 z-[2]" style={{ height: HAND_TOP, ...(chatShown ? { visibility: "hidden" } : {}) }}>
         {lit && <LightPools seats={lit} you={you} n={view.players.length} />}
         <div className="absolute inset-x-3.5 top-3 z-10 flex h-[46px] items-center justify-between">
           <div className="flex gap-2">
