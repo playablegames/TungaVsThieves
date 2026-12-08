@@ -200,6 +200,14 @@ function Entry() {
           className="btn-line flex min-h-[52px] w-full items-center justify-center whitespace-nowrap rounded-full px-6 text-[16px] font-semibold">
           How to play
         </button>
+        {/* (owner 2026-12-08) the box's info row, its own gold icons (time left out: online games aren't timed like the box) */}
+        <div className="flex items-center justify-center gap-6 text-[13px] font-semibold text-boxgold" aria-label="4 to 12 players, ages 14 and up">
+          <span className="flex items-center gap-1.5">
+            {/* eslint-disable-next-line @next/next/no-img-element -- static art */}
+            <img src="/art/badges/players.webp" alt="" className="h-[16px] w-auto" />4–12 players
+          </span>
+          <span>Ages 14+</span>
+        </div>
         {/* PLAY TO PAY: the "Win a free Bale box" line is OFF the menu (owner 2026-12-01: "not a great hook, especially not
             in the menu screen"). The sheet still opens when someone comes back from Google sign-in. */}
         {!minor && !invited && pointsBack && <PlayToPayLine startOpen hideLine />}

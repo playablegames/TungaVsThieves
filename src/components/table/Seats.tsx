@@ -136,8 +136,9 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                 style={{ color: me ? "#f7bb1f" : turn ? "#ffe7a6" : "#fff", boxShadow: `inset 0 0 0 ${me || turn ? 1.5 : 1}px rgba(247,187,31,${me || turn ? 1 : 0.55})` }}>
                 {me ? `${p.name} · you` : p.name}
               </div>
-              {reveal && (me ? myRole : p.role) && (
-                // THE END (owner 2026-12-08, box art): their side as the box's shield at the left end of the name tag
+              {(me ? myRole : reveal ? p.role : null) && (
+                // (owner 2026-12-08, box art) your side as the box's shield on YOUR name tag all game (only your phone knows
+                // your role); at THE END every seat shows its side the same way
                 <img src={sideBadge(me ? myRole! : p.role!)} alt={isThiefRole(me ? myRole! : p.role!) ? "Thief" : "Villager"}
                   className="absolute -left-[13px] top-1/2 h-[28px] w-auto -translate-y-1/2 drop-shadow-[0_2px_3px_rgba(0,0,0,.7)]" draggable={false} />
               )}

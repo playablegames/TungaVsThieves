@@ -1,7 +1,7 @@
 "use client";
 // THE END (owner 2026-11-23: "it needs to exactly match the table, no new special screen"): after the winner film the
 // game table stays — every role card face up in its seat (Seats reveal), the centre says who won, the one line and
-// who held each Stone (Centre). This is only the bottom area where your cards were: Play again · Share · Home, stacked like the main menu.
+// who held each Stone (Centre). This is only the bottom area where your cards were: Play again, then Share and Home side by side.
 import Link from "next/link";
 import type { TableView } from "@/server/game";
 import { ShareResult } from "@/components/Share";
@@ -21,7 +21,7 @@ export function EndSheet({ view, host, hostName, next, busy, error, onAgain, onF
       style={{ fontFamily: "var(--font-poppins), Poppins, sans-serif" }}>
       <div className="flex w-full max-w-[420px] flex-col gap-2">
         {error && <p role="alert" className="rounded-xl bg-[#5a1010e6] px-3 py-2 text-center text-[13px] text-white">{error}</p>}
-        {/* stacked like the main menu (owner 2026-11-23): Play again · Share · Home */}
+        {/* Play again on top, full width; Share and Home side by side below (owner 2026-12-07) */}
         {host ? (
           <button disabled={busy} onClick={onAgain} className="btn-gold flex min-h-14 w-full items-center justify-center whitespace-nowrap rounded-full px-6 text-[18px] font-semibold disabled:opacity-50">
             {busy ? "One moment…" : "Play again"}
@@ -29,9 +29,11 @@ export function EndSheet({ view, host, hostName, next, busy, error, onAgain, onF
         ) : next ? (
           <button onClick={onFollow} className="btn-gold flex min-h-14 w-full items-center justify-center whitespace-nowrap rounded-full px-6 text-[18px] font-semibold">Play again</button>
         ) : <p className="grid min-h-14 place-items-center text-center text-[14px] opacity-80">{hostName} can start the next game</p>}
-        {me?.role && <ShareResult won={won} village={village} role={me.role} thief={me.side === "T"} caught={caught} reason={view.phase.reason} />}
-        {/* (owner 2026-12-07) Buy now removed */}
-        <Link href="/" className="btn-line flex min-h-[52px] w-full items-center justify-center whitespace-nowrap rounded-full px-4 text-[16px] font-semibold">Home</Link>
+        {/* (owner 2026-12-07 plan) Share + Home side by side under Play again; Buy now removed (owner 2026-12-07) */}
+        <div className={`grid gap-2 ${me?.role ? "grid-cols-2" : "grid-cols-1"}`}>
+          {me?.role && <ShareResult won={won} village={village} role={me.role} thief={me.side === "T"} caught={caught} reason={view.phase.reason} label="Share" className="min-h-[52px] w-full" />}
+          <Link href="/" className="btn-line flex min-h-[52px] w-full items-center justify-center whitespace-nowrap rounded-full px-4 text-[16px] font-semibold">Home</Link>
+        </div>
       </div>
     </div>
   );

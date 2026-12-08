@@ -2,6 +2,7 @@
 // ROLES IN PLAY [1.4c] (owner 2026-11-21: "I didn't even know the roles active in the game to play Teer Kaman").
 // Shown once at the start of every game, and any time by tapping the round chip at the top of the table.
 // Every role in this game as its card, village on top, thieves below — the names Teer Kaman must guess from.
+/* eslint-disable @next/next/no-img-element -- static art */
 import { roleArt } from "@/components/CardIcon";
 import { useEffect, useState } from "react";
 import { play } from "@/lib/sfx";
@@ -15,7 +16,7 @@ export function RolesSheet({ roles, onClose }: { roles: string[]; onClose: () =>
     <div className="flex flex-wrap justify-center gap-2">
       {list.map((r, i) => (
         <div key={`${r}${i}`} className="flex w-[78px] flex-col items-center gap-1">
-          {/* eslint-disable-next-line @next/next/no-img-element -- static art */}
+          { }
           <img src={roleArt(r) ?? "/art/cards/back.webp"} alt="" className="h-[96px] w-[68px] rounded-[6px] object-cover"
             style={{ boxShadow: `0 0 0 2px ${thief ? "#ff8a7a" : "#f7bb1f"}, 0 6px 12px rgba(0,0,0,.6)` }} />
           <span className="text-[12.5px] font-semibold" style={{ color: thief ? "#ff8a7a" : "#ffe7a6" }}>{r}</span>
@@ -28,8 +29,11 @@ export function RolesSheet({ roles, onClose }: { roles: string[]; onClose: () =>
       style={{ background: "rgba(8,6,20,.94)" }} onClick={onClose}>
       <h2 className="font-[family-name:var(--font-cinzel)] text-[22px] font-bold tracking-[2px] text-[#f7bb1f]">ROLES IN PLAY</h2>
       <p className="-mt-2 text-[13px] text-[#ffe7a6cc]">{village.length} villagers · {thieves.length} {thieves.length === 1 ? "thief" : "thieves"}</p>
+      {/* (owner 2026-12-08, box art) each side under its shield from the box: house = village, mask = thieves */}
+      <img src="/art/badges/tunga.webp" alt="Villagers" className="-mb-2 h-[40px] w-auto" />
       {row(village, false)}
       <div className="h-px w-2/3 bg-[#f7bb1f40]" />
+      <img src="/art/badges/thieves.webp" alt="Thieves" className="-mb-2 h-[40px] w-auto" />
       {row(thieves, true)}
       <p className="text-[12px] text-[#ffe7a699]">Tap ROUND in the middle of the table to see this again</p>
       <button onClick={(e) => { e.stopPropagation(); play("tap"); onClose(); }}
@@ -66,7 +70,7 @@ export function ShotSheet({ view, film }: { view: { events: { n: number; type: s
           const thief = THIEF_ROLES.has(r);
           return (
             <div key={r} className="tt-pop flex flex-col items-center gap-2">
-              {/* eslint-disable-next-line @next/next/no-img-element -- static art */}
+              { }
               <img src={roleArt(r) ?? "/art/cards/back.webp"} alt="" className="rounded-[8px] object-cover" style={{ width: big, height: big * 1.41, boxShadow: `0 0 0 2.5px ${thief ? "#ff8a7a" : "#f7bb1f"}, 0 10px 20px rgba(0,0,0,.6)` }} />
               <span className="font-[family-name:var(--font-cinzel)] text-[20px] font-bold" style={{ color: thief ? "#ff8a7a" : "#ffe7a6" }}>{r}</span>
             </div>

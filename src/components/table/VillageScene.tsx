@@ -29,6 +29,7 @@ export function VillageScene() {
           <stop offset=".2" stopColor="#15193a" /><stop offset=".5" stopColor="#191a37" /><stop offset="1" stopColor="#15142c" />
         </linearGradient>
         <radialGradient id="tt-lamp"><stop offset="0" stopColor="#ffd27a" stopOpacity=".95" /><stop offset=".35" stopColor="#ff9a32" stopOpacity=".45" /><stop offset="1" stopColor="#ff7a1e" stopOpacity="0" /></radialGradient>
+        <radialGradient id="tt-moon" cx=".85" cy=".05" r="1.1"><stop offset="0" stopColor="#5f86e8" /><stop offset=".6" stopColor="#2c46a0" /><stop offset="1" stopColor="#1a2560" /></radialGradient>
         <radialGradient id="tt-shade"><stop offset="0" stopColor="#02040a" stopOpacity=".9" /><stop offset="1" stopColor="#02040a" stopOpacity="0" /></radialGradient>
         <radialGradient id="tt-vignette" cx=".5" cy=".4" r=".75"><stop offset=".45" stopColor="#000" stopOpacity="0" /><stop offset=".85" stopColor="#000" stopOpacity=".55" /><stop offset="1" stopColor="#000" stopOpacity=".8" /></radialGradient>
         <radialGradient id="tt-fire" cx=".5" cy={CY / H} r=".5" gradientTransform={`translate(.5 ${CY / H}) scale(1.4 .6) translate(-.5 ${-CY / H})`}>
@@ -41,6 +42,10 @@ export function VillageScene() {
       {/* (owner 2026-12-07 "make the game cinematic") night falls: the whole courtyard darker, the edges near black,
           and the houses' lights switching on and off by themselves */}
       <rect width={W} height={H} fill="#03060f" opacity={0.5} />
+      {/* (owner 2026-12-08) MOONLIGHT, like the box: a cool blue night over the courtyard, strongest from the moon's side;
+          the house lights, diyas and the active player's pool are drawn after it, so they stay warm */}
+      <rect width={W} height={H} fill="url(#tt-moon)" style={{ mixBlendMode: "color" }} opacity={0.55} />
+      <rect width={W} height={H} fill="url(#tt-moon)" opacity={0.16} />
       {HOUSE_LIGHTS.map(([x, y, r, dur, delay], i) => (
         <g key={i}>
           <circle className="tt-lamp-off" style={{ animationDuration: `${dur}s`, animationDelay: `-${delay}s` }} cx={x} cy={y} r={r * 0.9} fill="url(#tt-shade)" />

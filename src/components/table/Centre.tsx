@@ -64,7 +64,7 @@ function EndCentre({ view }: { view: View }) {
       </p>
       <p className="mt-1 text-[12.5px] leading-snug text-white/90">{view.phase.reason}</p>
       {/* the altar shows the Stones' holders as pictures; screen readers hear them here */}
-      <span className="sr-only">{(["TUNGA_STONE", "BHADRA_STONE"] as const).map((c) => `${c === "TUNGA_STONE" ? "Tunga" : "Bhadra"} Stone: ${view.players.find((p) => (p.hand ?? []).includes(c))?.role ?? "the pile"}.`).join(" ")}</span>
+      <span className="sr-only">{(["TUNGA_STONE", "BHADRA_STONE"] as const).map((c) => `${c === "TUNGA_STONE" ? "Tunga" : "Bhadra"} Stone: ${view.players.find((p) => (p.hand ?? []).includes(c))?.role ?? "the village"}.`).join(" ")}</span>
     </div>
   );
 }

@@ -43,6 +43,18 @@ export function HowToPlay({ onClose, onLearn }: { onClose: () => void; onLearn: 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6 [scrollbar-width:none]">
         <section className="flex flex-col gap-3 pt-6">
           <H>The goal</H>
+          {/* (owner 2026-12-08) the box's own line, with its two shields */}
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { badge: "/art/badges/tunga.webp", top: "Protect the Stones", side: "as Villagers", col: "#f7bb1f" },
+              { badge: "/art/badges/thieves.webp", top: "Steal the Stones", side: "as Thieves", col: "#ff9a8a" },
+            ].map((b) => (
+              <div key={b.side} className="flex items-center gap-2.5 rounded-xl bg-white/[.04] p-2.5 shadow-[inset_0_0_0_1px_rgba(247,187,31,.2)]">
+                <img src={b.badge} alt="" className="h-[46px] w-auto" />
+                <p className="font-[family-name:var(--font-engraved)] text-[14px] font-bold leading-tight" style={{ color: b.col }}>{b.top}<br /><span className="text-white">{b.side}</span></p>
+              </div>
+            ))}
+          </div>
           <div className="flex items-center gap-3">
             <img src={ART.TUNGA_STONE} alt="Tunga Stone" className="size-14 object-contain" />
             <img src={ART.BHADRA_STONE} alt="Bhadra Stone" className="size-14 object-contain" />

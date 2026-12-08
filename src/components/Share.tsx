@@ -60,7 +60,7 @@ function wrap(g: CanvasRenderingContext2D, text: string, x: number, y: number, m
   g.fillText(row, x, yy);
 }
 
-export function ShareResult({ won, village, role, thief, caught, reason = "" }: { won: boolean; village: boolean; role: string; thief: boolean; caught: number; reason?: string }) {
+export function ShareResult({ won, village, role, thief, caught, reason = "", label = "Share my result", className = "min-h-12" }: { won: boolean; village: boolean; role: string; thief: boolean; caught: number; reason?: string; label?: string; className?: string }) {
   const [busy, setBusy] = useState(false);
   const title = village ? "VILLAGE WINS" : "THIEVES WIN";
   const sub = line(won, role, thief, caught);
@@ -78,9 +78,9 @@ export function ShareResult({ won, village, role, thief, caught, reason = "" }: 
   }
   return (
     <button type="button" onClick={share} disabled={busy}
-      className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#1aa34a] font-[family-name:var(--font-engraved)] text-[14px] font-bold uppercase tracking-[0.1em] text-white active:translate-y-px disabled:opacity-60">
+      className={`inline-flex ${className} items-center justify-center gap-2 rounded-full bg-[#1aa34a] font-[family-name:var(--font-engraved)] text-[14px] font-bold uppercase tracking-[0.1em] text-white active:translate-y-px disabled:opacity-60`}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v14" /></svg>
-      Share my result
+      {label}
     </button>
   );
 }

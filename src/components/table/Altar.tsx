@@ -39,7 +39,7 @@ export function Altar({ view }: { view: TableView }) {
     // the Stones above a seat at the end (Seats draws them ~60 above the seat's middle); no holder = from the night
     const from = holder ? (({ x, y }) => ({ x, y: y - 64 }))(seatSpot(holder.seat, view.you, n)) : { x: W / 2, y: -40 };
     // (moved here from the centre box) the role that held it at the end
-    return { stolen, from, held: holder?.role ?? "the pile" };
+    return { stolen, from, held: holder?.role ?? "the village" };
   });
   const village = over && view.phase.kind === "over" && view.phase.winner === "V";
 
@@ -118,8 +118,8 @@ export function Altar({ view }: { view: TableView }) {
                 animationDelay: `-${i * 1.3}s` }} />
             {over && (
               // who held this Stone at the end, above its hollow (the centre box used to show this)
-              <span className="tt-pop absolute max-w-[78px] -translate-x-1/2 truncate rounded-full bg-[#021230f0] px-2 py-[1px] text-[11.5px] font-bold leading-[17px] text-white"
-                style={{ left: h.x, top: h.y - HOLLOW_R - 26, boxShadow: `inset 0 0 0 1.5px rgba(${light},.9)`, animationDelay: "1.6s" }}>{ends[i].held}</span>
+              <span className="tt-pop absolute max-w-[86px] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-[#021230f0] px-1.5 py-[1px] text-[10.5px] font-bold leading-[16px] text-white"
+                style={{ left: h.x + (i === 0 ? -9 : 9), top: h.y - HOLLOW_R - 26, boxShadow: `inset 0 0 0 1.5px rgba(${light},.9)`, animationDelay: "1.6s" }}>{ends[i].held}</span>
             )}
             {(opening || over) && (
               <img ref={(el) => { stone.current[i] = el; }} src={art} alt="" draggable={false} className="absolute object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,.7)]"
