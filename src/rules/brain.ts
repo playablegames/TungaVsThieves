@@ -1213,16 +1213,17 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
     if (big !== null && lastBig === -1) lastBig = big; if (big === null) lastBig = -1;
     // ONE VOICE AT A TIME, exactly as the server (owner 2026-11-23): one line out loud and at most one whisper per move
     const said: { seat: number; talk: Talk; prio: number }[] = [];
-    const priv: (() => State)[] = [];
+    const priv: (() => State)[] = [], urgent: (() => State)[] = [];
     for (const b of bots) {
       b.read(s, r);
       b.hunch(s, r, fresh);
       if (EXP.includes("S")) b.scheme(s, r);
       for (const a of b.asks.splice(0)) { const at = s; priv.push(() => ask(at, b.seat, a.to, a.card)); }
-      for (const w of b.tells.splice(0)) { const at = s; priv.push(() => tell(at, b.seat, w.to, w.talk)); }
+      for (const w of b.tells.splice(0)) { const at = s; (desperate(s, b.seat) ? urgent : priv).push(() => tell(at, b.seat, w.to, w.talk)); }
       for (const t of b.out.splice(0).filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) });
     }
     if (priv.length) { try { s = priv[Math.floor(next(r) * priv.length)](); } catch { /* seats moved */ } }
+    for (const w of urgent.splice(0, 2)) { if (s.phase.kind === "over") break; try { s = w(); } catch { /* seats moved */ } } // desperate: they whisper too
     if (said.length && (s.phase as { kind: string }).kind !== "over") {
       const top = Math.max(...said.map((l) => l.prio)), best = said.filter((l) => l.prio === top);
       const l = best[Math.floor(next(r) * best.length)];
@@ -1285,6 +1286,17 @@ function endNotes(s: State): string[] {
 /** for scripts/teams.mts: the team table the bots' games use (tsx may load game.ts twice — this is the bots' copy) */
 export { TABLE as BOT_TABLE } from "./game";
 
+/** DESPERATE (owner 2026-12-08: "if times are desperate, more talks and more whispers"): the bot's side is close to
+ *  losing — the last round, the final vote, or its side down to a handful — so it says what it knows to win. */
+export function desperate(s: State, seat: number): boolean {
+  if (s.phase.kind === "vote" && s.phase.final) return true;
+  if (s.round >= s.rounds) return true;
+  const me = s.players[seat];
+  if (!me?.alive) return false;
+  const live = s.players.filter((p) => p.alive), T = live.filter((p) => sideOf(p.role) === "T").length, V = live.length - T;
+  return sideOf(me.role) === "V" ? V <= T + 1 : T === 1 && s.round >= s.rounds - 1;
+}
+
 /** FEWER WORDS (owner 2026-12-08: "bots talk a lot, that's the problem"): a bot says at most ONE line out loud per round,
  *  never the same line twice in a game, and no reactions — except the last round's "my Kundli caught a thief" (prio 4). */
 export function worthSaying(s: State, seat: number, t: Talk): boolean {
@@ -1299,7 +1311,7 @@ export function worthSaying(s: State, seat: number, t: Talk): boolean {
     if (same(d.talk)) return false;
     if (e.n > roundAt) thisRound = true;
   }
-  return !thisRound || talkPriority(s, seat, t) >= 4;
+  return !thisRound || desperate(s, seat) || talkPriority(s, seat, t) >= 4;
 }
 
 /** who gets the one line (owner 2026-11-23): answering about yourself 3 · hitting back at whoever accused you 2 ·

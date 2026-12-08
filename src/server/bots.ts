@@ -2,7 +2,7 @@
 // from a stored game. A server call has no memory between requests, so each call rebuilds every bot's brain from the
 // game's own log: it reads the OLD events quietly (beliefs only, no talk), then the NEW ones out loud (it may answer).
 // What a bot already said is read back from the log, so a rebuilt bot never says the same hunch twice.
-import { Brain, decide, reconsider, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
+import { Brain, decide, desperate, reconsider, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
 import { next } from "@/rules/rng";
 import { ask, move, tell, type Move, type State, type Talk } from "@/rules/game";
 
@@ -62,20 +62,22 @@ export class BotTable {
   talk(s: State): State {
     type Line = { seat: number; talk: Talk; prio: number };
     const said: Line[] = [];
-    const priv: (() => State)[] = [];
+    const priv: (() => State)[] = [], urgent: (() => State)[] = [];
     for (const bot of this.bots) {
       if (s.phase.kind === "over") return s;
       const b = this.brain(bot.seat, s);
       b.hunch(s, this.r, bigMoment(s));
       b.scheme(s, this.r);
       for (const a of b.asks.splice(0)) { const at = s; priv.push(() => ask(at, bot.seat, a.to, a.card)); }
-      for (const w of b.tells.splice(0)) { const at = s; priv.push(() => tell(at, bot.seat, w.to, w.talk)); }
+      for (const w of b.tells.splice(0)) { const at = s; (desperate(s, bot.seat) ? urgent : priv).push(() => tell(at, bot.seat, w.to, w.talk)); }
       for (const t of b.out.splice(0).filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) });
     }
     if (priv.length && s.phase.kind !== "over") {
       const pick = priv[Math.floor(next(this.r) * priv.length)];
       try { s = pick(); } catch { /* the seats moved since: skip it */ }
     }
+    // (owner 2026-12-08) a bot about to lose whispers too, on top of the one whisper per move (at most 2 more)
+    for (const w of urgent.slice(0, 2)) { if (s.phase.kind === "over") break; try { s = w(); } catch { /* seats moved */ } }
     if (said.length && s.phase.kind !== "over") {
       const top = Math.max(...said.map((l) => l.prio));
       const best = said.filter((l) => l.prio === top);

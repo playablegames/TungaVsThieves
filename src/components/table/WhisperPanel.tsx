@@ -84,18 +84,18 @@ export function moveOf(e: Ev, name: (s: number) => string): { actor: number; sea
   if (typeof d.seat !== "number") return null;
   const a = d.seat;
   switch (e.type) {
-    // (owner 2026-12-08 "less text") a move is a few words: "Passed", "Kundli on Moon", "Voted Golu"
-    case "play": return d.card ? { actor: a, seats: [a, ...(typeof d.target === "number" ? [d.target] : [])], text: `${cn(d.card)}${typeof d.target === "number" ? ` on ${name(d.target)}` : ""}` } : null;
-    case "pass": { if (d.auto) return null; return { actor: a, seats: [a], text: "Passed" }; }
-    case "teer_kaman": return { actor: a, seats: [a, d.target!], text: `Teer Kaman on ${name(d.target!)} · ${(d.roles ?? []).join(" or ")} · ${d.hit ? "Hit" : "Miss"}` };
-    case "dal_badal": return { actor: a, seats: [a, ...(d.targets ?? [])], text: `Dal Badal · showed ${d.role} · with ${(d.targets ?? []).map(name).join(", ")}` };
-    case "ballot": return { actor: a, seats: [a, ...(typeof d.for === "number" ? [d.for] : [])], text: `Voted ${typeof d.for === "number" ? name(d.for) : "nobody"}` };
-    case "out": return { actor: a, seats: [a], text: /voted out/.test(e.msg) ? "Voted out" : "Out" };
-    case "gift": return { actor: a, seats: [a, d.to!], text: `Gave vote to ${name(d.to!)}` };
+    // (owner 2026-12-08 "Moon played Kundli on Raju, Moon says I'm Kisaan") a move is one plain sentence after the name
+    case "play": return d.card ? { actor: a, seats: [a, ...(typeof d.target === "number" ? [d.target] : [])], text: `played ${cn(d.card)}${typeof d.target === "number" ? ` on ${name(d.target)}` : ""}` } : null;
+    case "pass": { if (d.auto) return null; return { actor: a, seats: [a], text: "passed" }; }
+    case "teer_kaman": return { actor: a, seats: [a, d.target!], text: `played Teer Kaman on ${name(d.target!)}, guessed ${(d.roles ?? []).join(" or ")}: ${d.hit ? "hit" : "missed"}` };
+    case "dal_badal": return { actor: a, seats: [a, ...(d.targets ?? [])], text: `played Dal Badal, showed ${d.role}, swapped with ${(d.targets ?? []).map(name).join(" and ")}` };
+    case "ballot": return { actor: a, seats: [a, ...(typeof d.for === "number" ? [d.for] : [])], text: `voted ${typeof d.for === "number" ? name(d.for) : "nobody"}` };
+    case "out": return { actor: a, seats: [a], text: /voted out/.test(e.msg) ? "was voted out" : "is out" };
+    case "gift": return { actor: a, seats: [a, d.to!], text: `gave the vote to ${name(d.to!)}` };
     // (owner 2026-12-07: "every action ... must be visible on his chat") the table sees THAT they whispered
     case "whisper_seen": {
       const others = Array.isArray(d.group) ? d.group.filter((x) => x !== a) : typeof d.to === "number" ? [d.to] : [];
-      return { actor: a, seats: [a, ...others], text: `Whispered to ${others.map(name).join(", ")}` };
+      return { actor: a, seats: [a, ...others], text: `whispered to ${others.map(name).join(", ")}` };
     }
     default: return null;
   }
@@ -138,17 +138,17 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
     if (e.type === "whisper_seen" && (d.seat === you || d.to === you || (Array.isArray(d.group) && d.group.includes(you)))) continue;
     if (p !== null) {
       const m = moveOf(e, name);
-      if (m) { if (m.seats.includes(p)) add({ n: e.n, from: m.actor, lead: m.actor === p && key !== SELF ? "" : Name(m.actor), text: m.text, kind: "move" }); continue; }
+      if (m) { if (m.seats.includes(p)) add({ n: e.n, from: m.actor, lead: Name(m.actor), text: m.text, kind: "move" }); continue; }
       const sec = key === SELF ? null : secretOf(e, name);
       if (sec) { if (sec.seat === p) add({ n: e.n, from: you, lead: "You saw:", text: sec.text, kind: "secret" }); continue; }
       if (LOUD.has(e.type) && typeof d.seat === "number" && e.msg) {
         if (d.seat === p || aboutOf(e) === p)
-          add({ n: e.n, from: d.seat, lead: `${Name(d.seat)}:`, text: textOf(e), kind: "announce", ask: d.talk?.t === "ask" ? d.talk : undefined });
+          add({ n: e.n, from: d.seat, lead: d.seat === you ? "You say:" : `${Name(d.seat)} says:`, text: textOf(e), kind: "announce", ask: d.talk?.t === "ask" ? d.talk : undefined });
         continue;
       }
     }
     if (e.type === "whisper" && key !== SELF && keyOf(e, you) === key)
-      add({ n: e.n, from: d.seat!, lead: `${Name(d.seat!)}:`, text: noBot(e.msg), kind: "talk", ask: d.talk?.t === "ask" ? d.talk : undefined });
+      add({ n: e.n, from: d.seat!, lead: d.seat === you ? "You say:" : `${Name(d.seat!)} says:`, text: noBot(e.msg), kind: "talk", ask: d.talk?.t === "ask" ? d.talk : undefined });
   }
   return out;
 }

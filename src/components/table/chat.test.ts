@@ -48,19 +48,19 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     ]);
     // (owner 2026-12-08 "less text") their own moves without the name, others' with it; "Name: words"
     expect(chatLines(g, "p:1").map((l) => `${l.lead ? `${l.lead} ` : ""}${l.text} R${l.round}`)).toEqual([
-      "Passed R1",
-      "Tinku: I am Kisaan R1",
-      "Golu Kundli on Tinku R2",
-      "Golu: Tinku is Daku R2",
-      "Tinku: Golu is lying R2",
+      "Tinku passed R1",
+      "Tinku says: I am Kisaan R1",
+      "Golu played Kundli on Tinku R2",
+      "Golu says: Tinku is Daku R2",
+      "Tinku says: Golu is lying R2",
       "You saw: Tinku holds Tunga Stone R2",
-      "Whispered to Shyam R2",
+      "Tinku whispered to Shyam R2",
     ]);
     expect(seatClaims(g)).toEqual({ 1: ["Daku"] });
   });
   it("your own file: what you announced", () => {
     const g = view([ev(1, "announce", "I am Kisaan", { seat: 0, about: 0, tag: { role: "Kisaan" } })]);
-    expect(chatLines(g, SELF).map((l) => `${l.lead} ${l.text}`)).toEqual(["You: I am Kisaan"]);
+    expect(chatLines(g, SELF).map((l) => `${l.lead} ${l.text}`)).toEqual(["You say: I am Kisaan"]);
     expect(seatClaims(g)).toEqual({ 0: ["Kisaan"] });
   });
   it("Tinku plays Kundli, then claims: his bubble lights twice, opening it shows both", () => {
@@ -70,7 +70,7 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     ]);
     expect(unreadCounts(g, {}, 0, null)).toEqual({ "p:1": 2 });
     expect(unreadCounts(g, {}, 0, null, false)).toEqual({ "p:1": 1 }); // the seat's number: words only
-    expect(chatLines(g, "p:1").map((l) => `${l.lead ? `${l.lead} ` : ""}${l.text}`)).toEqual(["Kundli on Golu", "Tinku: Golu is Daku"]);
+    expect(chatLines(g, "p:1").map((l) => `${l.lead ? `${l.lead} ` : ""}${l.text}`)).toEqual(["Tinku played Kundli on Golu", "Tinku says: Golu is Daku"]);
   });
   it("a line said again is shown once", () => {
     const g = view([ev(1, "whisper", "I am Kisaan", { seat: 1, to: 0 }), ev(2, "whisper", "i am kisaan", { seat: 1, to: 0 })]);
