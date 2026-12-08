@@ -157,6 +157,8 @@ export default function DevTable() {
     const id = setTimeout(() => setSaid((x) => [...x,
       { n: 95100, to: "all", type: "announce", msg: "I am Kisaan", data: { seat: A, about: A, tag: { role: "Kisaan" } } },
       { n: 95101, to: "all", type: "say", msg: `${nm(B)}: ${nm(A)} is lying`, data: { seat: B } },
+      // your own Kundli on the player across: their card opens
+      { n: 95102, to: [start.you], type: "kundli", msg: "", data: { target: (start.you + 4) % n, role: "Daku" } },
     ] as TableView["events"]), 2000);
     return () => clearTimeout(id);
   }, [sayDemo, n, start]);

@@ -7,7 +7,7 @@
 import { CARD_BACK, roleArt } from "@/components/CardIcon";
 import type { TableView } from "@/server/game";
 import { ANNOUNCE, next, Said } from "./Centre";
-import { isThiefRole, type Note } from "./knowledge";
+import { type Note } from "./knowledge";
 import { W } from "./layout";
 
 /** where each seat goes: [row (0 top, 1 bottom), column] */
@@ -55,8 +55,9 @@ export function RectTable({ view, height, active, lit, clock, notes, unread, onS
         const on = active.includes(p.seat) && p.alive;
         const dark = Boolean(lit) && !lit!.includes(p.seat);
         const me = p.seat === you;
-        const face = me ? roleArt(p.role ?? view.players[you]?.role) : null;
         const known = notes[p.seat]?.role;
+        // (owner 2026-12-08) a role your Kundli showed you: their card is OPEN, face up
+        const face = me ? roleArt(p.role ?? view.players[you]?.role) : known ? roleArt(known) : null;
         return (
           <button key={p.seat} onClick={() => onSeat(p.seat)} aria-label={`${p.name}: open chat`}
             className="absolute flex -translate-x-1/2 flex-col items-center"
@@ -65,10 +66,6 @@ export function RectTable({ view, height, active, lit, clock, notes, unread, onS
             <span className="relative">
               <img src={face ?? CARD_BACK} alt="" draggable={false} className="rounded-[4px] object-cover"
                 style={{ width: cardW, height: cardH, boxShadow: on ? "0 0 0 2px #f7bb1f, 0 0 18px rgba(247,187,31,.85)" : "0 0 0 1px rgba(247,187,31,.5)" }} />
-              {known && !me && (
-                <span className="absolute inset-x-[-8px] bottom-[2px] truncate rounded px-0.5 text-center text-[9.5px] font-bold leading-[13px]"
-                  style={isThiefRole(known) ? { background: "#3a0d10f0", color: "#ff8a7a" } : { background: "#2a1d04f0", color: "#f7bb1f" }}>✓ {known}</span>
-              )}
               {(unread[p.seat] ?? 0) > 0 && <span className="absolute -right-2 -top-1.5 grid h-[16px] min-w-[16px] place-items-center rounded-full bg-[#e8434b] px-1 text-[10px] font-bold text-white">{unread[p.seat]}</span>}
             </span>
             <span className="relative mt-0.5 max-w-full truncate rounded-full px-1.5 text-[11px] font-semibold leading-[16px]"

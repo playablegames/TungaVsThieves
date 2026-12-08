@@ -54,7 +54,8 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
         const { x, y } = seatSpot(p.seat, you, total ?? players.length);
         const turn = active.includes(p.seat) && p.alive;
         const me = p.seat === you;
-        const face = me ? roleArt(myRole) : reveal ? roleArt(p.role) : null;
+        // (owner 2026-12-08) a role your Kundli (or Teer Kaman hit) showed you: their card is OPEN, face up — no tag
+        const face = me ? roleArt(myRole) : reveal ? roleArt(p.role) : notes[p.seat]?.role ? roleArt(notes[p.seat].role!) : null;
         if (me && hideYou) return null;
         const inSpot = spot?.includes(p.seat) ?? false;
         const pick = picked.includes(p.seat) || inSpot;
@@ -139,16 +140,10 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                   className="absolute -left-[13px] top-1/2 h-[28px] w-auto -translate-y-1/2 drop-shadow-[0_2px_3px_rgba(0,0,0,.7)]" draggable={false} />
               )}
             </div>
-            {((notes[p.seat]?.role && !me) || (claims[p.seat] ?? []).length > 0) && (
-              // (owner 2026-12-08) ROLE NAMES ONLY under the name. What YOUR card showed you = solid, filled, ✓
-              // (red thief / gold villager). What someone only SAID = faint, dashed outline (true or a lie).
+            {(claims[p.seat] ?? []).filter((t) => me || t !== notes[p.seat]?.role).length > 0 && (
+              // (owner 2026-12-08) a TAG only for what someone CLAIMED (true or a lie): the role name, faint and dashed
               <div className="mt-0.5 flex max-w-[136px] flex-col items-center gap-[2px]">
-                {notes[p.seat]?.role && !me && (
-                  <span className="max-w-[136px] truncate rounded-full px-2 text-[11px] font-bold leading-[17px]"
-                    style={isThiefRole(notes[p.seat].role!) ? { background: "#b3242c", color: "#fff", boxShadow: "inset 0 0 0 1px #ff8a7a" } : { background: "#f7bb1f", color: "#2a1404", boxShadow: "inset 0 0 0 1px #ffe7a6" }}
-                    aria-label={`You know ${p.name} is ${notes[p.seat].role}`}>✓ {notes[p.seat].role}</span>
-                )}
-                {(claims[p.seat] ?? []).filter((t) => t !== notes[p.seat]?.role || me).map((t) => (
+                {(claims[p.seat] ?? []).filter((t) => me || t !== notes[p.seat]?.role).map((t) => (
                   <span key={t} className="max-w-[136px] truncate rounded-full border border-dashed border-[#ffe7a68c] bg-[#021230d0] px-1.5 text-[10.5px] font-medium italic leading-[15px] text-[#ffe7a6cc]"
                     aria-label={`Claimed: ${t}`}>{t}</span>
                 ))}
