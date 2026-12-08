@@ -13,6 +13,7 @@ import { Centre } from "./Centre";
 import { RolesSheet } from "./RolesSheet";
 import { FlyingCard, LightPools, useSpotlight } from "./Spotlight";
 import { RectTable } from "./RectTable";
+import { Altar } from "./Altar";
 import { notes as knownNotes } from "./knowledge";
 import { SecretLayer } from "./SecretLayer";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
@@ -286,6 +287,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
           {/* (owner 2026-12-07 "why is timer twice") the clock lives only on the active player's seat */}
         </div>
 
+        <Altar view={view} />
         <Centre view={view} onRoles={() => { play("tap"); setRolesOpen(true); }} />
         <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims}
           onSeat={!open && !giving && up.length === 0 ? (s) => { // (owner 2026-12-07) seats stay tappable in a vote: announce from there

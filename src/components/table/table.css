@@ -20,6 +20,9 @@
 .tt-sway { animation: tt-sway 4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center top; }
 .tt-pulse { animation: tt-pulse 1.4s ease-in-out infinite; }
 .tt-shake { animation: tt-shake .35s ease-in-out; }
+/* (owner 2026-12-08) the altar's empty hollows breathe with their Stone's colour */
+@keyframes tt-hollow { 0%, 100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.06); } }
+.tt-hollow { animation: tt-hollow 3.4s ease-in-out infinite; }
 .tt-pop { animation: tt-pop .28s cubic-bezier(.2, .9, .3, 1.2) both; }
 .tt-rise { animation: tt-rise .22s cubic-bezier(.2, .9, .3, 1.1) both; }
 .tt-fade { opacity: 0; animation: tt-fade-in .4s ease both; }
@@ -27,7 +30,7 @@
 .tt-card { transition: transform .18s cubic-bezier(.2, .9, .3, 1.2), box-shadow .18s; touch-action: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .tt-lamp, .tt-lamp-off, .tt-flame, .tt-sway, .tt-pulse, .tt-shake, .tt-pop, .tt-target, .tt-rise { animation: none !important; }
+  .tt-hollow, .tt-lamp, .tt-lamp-off, .tt-flame, .tt-sway, .tt-pulse, .tt-shake, .tt-pop, .tt-target, .tt-rise { animation: none !important; }
   .tt-fade { animation: none !important; opacity: 1; }
   .tt-card { transition: none; }
   /* the Faisla result still shows, all at once */

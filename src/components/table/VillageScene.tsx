@@ -1,21 +1,9 @@
 // THE NIGHT VILLAGE (owner 2026-11-19, every piece approved on a sketch): night navy sky with a moon, far huts and
 // coconut palms, the courtyard circle in dusk plum (owner picked it) with Warli dancers in rice-paste white and diyas round it, and the
-// lanterns hanging over YOUR area. Owner removed: flags, rangolis, banana plants, temple, tulsi pot, cart wheel,
+// lanterns hanging over YOUR area. (2026-12-08: the Warli ring was replaced by the altar, Altar.tsx.) Owner removed: flags, rangolis, banana plants, temple, tulsi pot, cart wheel,
 // bullock, the hut behind the top player. The Stones are NEVER drawn (they pass secretly). Pure SVG, no images.
 import { CY, H, HAND_TOP, R, W } from "./layout";
 
-const CHALK = "#f3e6cc";
-const GOLD = "#f7bb1f";
-
-function Dancer({ i, n }: { i: number; n: number }) {
-  return (
-    <g transform={`rotate(${(i * 360) / n} ${W / 2} ${CY}) translate(${W / 2} ${CY - (R - 19)})`} fill={CHALK} fillOpacity={0.85} stroke={CHALK} strokeOpacity={0.85} strokeWidth={1} strokeLinecap="round">
-      <circle cx={0} cy={-7} r={2.2} stroke="none" />
-      <path d="M-3 -4 L3 -4 L0 0Z M0 0 L2.8 4.4 L-2.8 4.4Z" stroke="none" />
-      <path d="M-2.6 -3.6 L-7.4 -1.2 M2.6 -3.6 L7.4 -1.2 M-1.4 4.4 L-3 8 M1.4 4.4 L3 8" fill="none" />
-    </g>
-  );
-}
 
 /** the lit windows, doors and diyas of the houses in courtyard.webp (884×1768 → table units ÷2): x, y, glow radius,
  *  and a cycle length + start so each one goes dark and comes back at its own time */
@@ -61,10 +49,7 @@ export function VillageScene() {
       ))}
       <rect width={W} height={H} fill="url(#tt-vignette)" />
 
-      <circle cx={W / 2} cy={CY} r={R} fill="url(#tt-dusk)" stroke={GOLD} strokeOpacity={0.7} strokeWidth={2} />
-      <circle cx={W / 2} cy={CY} r={R - 6} fill="none" stroke={CHALK} strokeOpacity={0.35} />
-      <circle cx={W / 2} cy={CY} r={R - 32} fill="none" stroke={CHALK} strokeOpacity={0.35} />
-      {Array.from({ length: 30 }, (_, i) => <Dancer key={i} i={i} n={30} />)}
+      {/* (owner 2026-12-08) the Warli ring is gone: the altar (Altar.tsx) stands in the middle now; the diyas stay round it */}
       {diyas.map(({ x, y }, i) => (
         <g key={i} transform={`translate(${x} ${y})`}>
           <ellipse cx={0} cy={3} rx={14} ry={6} fill="rgba(255,150,40,.22)" />
