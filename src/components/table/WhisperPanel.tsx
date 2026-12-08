@@ -161,8 +161,10 @@ export function chatList(view: TableView, extra: ChatKey[] = []): ChatKey[] {
 /** ANNOUNCED ON THE SEAT (owner 2026-12-07): a role or Stone said out loud about a player, with who said it — each
  *  speaker's newest claim of each kind. A lie looks the same as the truth. */
 export function seatClaims(view: TableView): Record<number, string[]> {
+  // (owner 2026-12-08) ONLY the role / Stone named, never who said it ("Kisaan · Pappu" read as a person's name);
+  // one tag per thing claimed, newest last
   const by: Record<number, Map<string, string>> = {};
-  const put = (t: number, who: number, kind: string, text: string) => { (by[t] ??= new Map()).delete(`${kind}:${who}`); by[t].set(`${kind}:${who}`, `${text} · ${who === view.you ? "you" : short(view, who)}`); };
+  const put = (t: number, _who: number, kind: string, text: string) => { const k = `${kind}:${text}`; (by[t] ??= new Map()).delete(k); by[t].set(k, text); };
   const stone = (w?: string, has?: boolean) => (!has ? "No Stone" : w === "TUNGA_STONE" || w === "TUNGA" ? "Tunga" : w === "BHADRA_STONE" || w === "BHADRA" ? "Bhadra" : "Stone");
   for (const e of view.events) {
     const d = (e.data ?? {}) as D & { tag?: { role?: string; stone?: string } };

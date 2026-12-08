@@ -99,12 +99,6 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                     : <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16v11H9l-5 4z" /></svg>}
                 </span>
               )}
-              {notes[p.seat]?.role && !me && (
-                // their role, pinned on their card for the rest of the game (only on your phone)
-                <span className="absolute inset-x-[-10px] bottom-[18px] truncate rounded-md px-1 py-[1px] text-center text-[11px] font-bold"
-                  style={isThiefRole(notes[p.seat].role!) ? { background: "#3a0d10f0", color: "#ff8a7a", boxShadow: "inset 0 0 0 1px #ff8a7a" } : { background: "#2a1d04f0", color: "#f7bb1f", boxShadow: "inset 0 0 0 1px #f7bb1f" }}
-                  aria-label={`You know ${p.name} is ${notes[p.seat].role}`}>✓ {notes[p.seat].role}</span>
-              )}
               {reveal && (p.hand ?? []).some((c) => c === "TUNGA_STONE" || c === "BHADRA_STONE") && (
                 // THE END (owner 2026-11-23: "I was instinctively searching where the Stone was"): the Stones they held, above their card
                 <span className="absolute -top-[30px] left-1/2 flex -translate-x-1/2 gap-0.5" aria-label={`${p.name} held ${(p.hand ?? []).filter((c) => c.endsWith("_STONE")).map((c) => (c === "TUNGA_STONE" ? "the Tunga Stone" : "the Bhadra Stone")).join(" and ")}`}>
@@ -143,11 +137,18 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                   className="absolute -left-[13px] top-1/2 h-[28px] w-auto -translate-y-1/2 drop-shadow-[0_2px_3px_rgba(0,0,0,.7)]" draggable={false} />
               )}
             </div>
-            {(claims[p.seat] ?? []).length > 0 && (
-              // ANNOUNCED: said out loud (true or a lie), with who said it
+            {((notes[p.seat]?.role && !me) || (claims[p.seat] ?? []).length > 0) && (
+              // (owner 2026-12-08) ROLE NAMES ONLY under the name. What YOUR card showed you = solid, filled, ✓
+              // (red thief / gold villager). What someone only SAID = faint, dashed outline (true or a lie).
               <div className="mt-0.5 flex max-w-[136px] flex-col items-center gap-[2px]">
-                {claims[p.seat].map((t) => (
-                  <span key={t} className="max-w-[136px] truncate rounded-full bg-[#021230f0] px-1.5 text-[10.5px] font-semibold leading-[16px] text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(255,231,166,.4)]">{t}</span>
+                {notes[p.seat]?.role && !me && (
+                  <span className="max-w-[136px] truncate rounded-full px-2 text-[11px] font-bold leading-[17px]"
+                    style={isThiefRole(notes[p.seat].role!) ? { background: "#b3242c", color: "#fff", boxShadow: "inset 0 0 0 1px #ff8a7a" } : { background: "#f7bb1f", color: "#2a1404", boxShadow: "inset 0 0 0 1px #ffe7a6" }}
+                    aria-label={`You know ${p.name} is ${notes[p.seat].role}`}>✓ {notes[p.seat].role}</span>
+                )}
+                {(claims[p.seat] ?? []).filter((t) => t !== notes[p.seat]?.role || me).map((t) => (
+                  <span key={t} className="max-w-[136px] truncate rounded-full border border-dashed border-[#ffe7a68c] bg-[#021230d0] px-1.5 text-[10.5px] font-medium italic leading-[15px] text-[#ffe7a6cc]"
+                    aria-label={`Claimed: ${t}`}>{t}</span>
                 ))}
               </div>
             )}

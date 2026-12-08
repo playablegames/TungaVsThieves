@@ -55,12 +55,12 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
       "Only you saw: Tinku holds Tunga Stone R2",
       "Tinku whispered to Shyam R2",
     ]);
-    expect(seatClaims(g)).toEqual({ 1: ["Daku · Golu"] });
+    expect(seatClaims(g)).toEqual({ 1: ["Daku"] });
   });
   it("your own file: what you announced", () => {
     const g = view([ev(1, "announce", "I am Kisaan", { seat: 0, about: 0, tag: { role: "Kisaan" } })]);
     expect(chatLines(g, SELF).map((l) => `${l.lead} ${l.text}`)).toEqual(["You claim: I am Kisaan"]);
-    expect(seatClaims(g)).toEqual({ 0: ["Kisaan · you"] });
+    expect(seatClaims(g)).toEqual({ 0: ["Kisaan"] });
   });
   it("a private result about someone else is never in this chat", () => {
     const g = view([{ n: 1, to: [0] as never, type: "kundli", msg: "x", data: { target: 2, role: "Daku" } } as never]);
