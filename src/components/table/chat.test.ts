@@ -63,6 +63,15 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     expect(chatLines(g, SELF).map((l) => `${l.lead} ${l.text}`)).toEqual(["You: I am Kisaan"]);
     expect(seatClaims(g)).toEqual({ 0: ["Kisaan"] });
   });
+  it("Tinku plays Kundli, then claims: his bubble lights twice, opening it shows both", () => {
+    const g = view([
+      ev(1, "play", "Tinku plays Kundli on Golu.", { seat: 1, card: "KUNDLI", target: 3 }),
+      ev(2, "announce", "Golu is Daku", { seat: 1, about: 3 }),
+    ]);
+    expect(unreadCounts(g, {}, 0, null)).toEqual({ "p:1": 2 });
+    expect(unreadCounts(g, {}, 0, null, false)).toEqual({ "p:1": 1 }); // the seat's number: words only
+    expect(chatLines(g, "p:1").map((l) => `${l.lead ? `${l.lead} ` : ""}${l.text}`)).toEqual(["Kundli on Golu", "Tinku: Golu is Daku"]);
+  });
   it("a line said again is shown once", () => {
     const g = view([ev(1, "whisper", "I am Kisaan", { seat: 1, to: 0 }), ev(2, "whisper", "i am kisaan", { seat: 1, to: 0 })]);
     expect(chatLines(g, "p:1")).toHaveLength(1);

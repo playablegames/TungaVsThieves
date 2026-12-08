@@ -155,6 +155,7 @@ export default function DevTable() {
     if (!sayDemo) return;
     const A = (start.you + 2) % n, B = (start.you + 6) % n, nm = (x: number) => start.s.players[x].name;
     const id = setTimeout(() => setSaid((x) => [...x,
+      { n: 95099, to: "all", type: "play", msg: `${nm(A)} plays KUNDLI on ${nm(B)}.`, data: { seat: A, target: B, card: "KUNDLI" } },
       { n: 95100, to: "all", type: "announce", msg: "I am Kisaan", data: { seat: A, about: A, tag: { role: "Kisaan" } } },
       { n: 95101, to: "all", type: "say", msg: `${nm(B)}: ${nm(A)} is lying`, data: { seat: B } },
       // your own Kundli on the player across: their card opens

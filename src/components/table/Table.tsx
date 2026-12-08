@@ -230,8 +230,9 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   }
   // (owner 2026-12-05) unread per chat (a person, a group, everyone); the seat shows its person's count; opening clears it
   const unreadBy = unreadCounts(view, readTo, openedAt, chatWith);
+  // the number on a SEAT counts words only (whispers, claims); moves light the bubbles below, not every seat
   const unread: Record<number, number> = {};
-  for (const [k, c] of Object.entries(unreadBy)) { const p = personOf(k); if (p !== null) unread[p] = c; }
+  for (const [k, c] of Object.entries(unreadCounts(view, readTo, openedAt, chatWith, false))) { const p = personOf(k); if (p !== null) unread[p] = c; }
   const [extra, setExtra] = useState<ChatKey[]>([]);
   const chats = chatList(view, extra);
   const openChat = (k: ChatKey | null, mode: "chat" | "announce" = "chat") => {

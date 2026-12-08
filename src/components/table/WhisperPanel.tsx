@@ -43,10 +43,17 @@ export function aboutOf(e: Ev): number | null {
   return null;
 }
 
-/** which chat an event makes a bubble with a NEW count in (null = none): whispers to you, and others' out-loud lines */
-export function keyOf(e: Ev, you: number): ChatKey | null {
+/** which chat an event makes a bubble with a NEW count in (null = none): whispers to you, others' out-loud lines, and
+ *  (owner 2026-12-08 "Raju played Kundli → Raju's bubble lights up, then his claim lights it again") every move a player makes */
+export function keyOf(e: Ev, you: number, moves = true): ChatKey | null {
   const d = (e.data ?? {}) as D;
   if (typeof d.seat !== "number" || !e.msg) return null;
+  if (moves && d.seat !== you) {
+    const m = moveOf(e, () => "");
+    // a whisper you are in is already its own words in the chat: its "whispered to" line doesn't count
+    const mine = e.type === "whisper_seen" && (d.to === you || (Array.isArray(d.group) && d.group.includes(you)));
+    if (m && !mine) return personKey(m.actor);
+  }
   if (LOUD.has(e.type)) return d.seat === you ? SELF : personKey(d.seat);
   if (e.type !== "whisper") return null;
   if (Array.isArray(d.group)) return d.group.includes(you) ? groupKey(d.group) : null;
@@ -147,10 +154,10 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
 }
 
 /** unread per chat: lines by OTHERS after `readTo[key]` (before you opened it: after `since`, when you sat down) */
-export function unreadCounts(view: TableView, readTo: Record<ChatKey, number>, since: number, openNow: ChatKey | null) {
+export function unreadCounts(view: TableView, readTo: Record<ChatKey, number>, since: number, openNow: ChatKey | null, moves = true) {
   const out: Record<ChatKey, number> = {};
   for (const e of view.events) {
-    const key = keyOf(e, view.you);
+    const key = keyOf(e, view.you, moves);
     if (!key || key === SELF || key === openNow || (e.data as D).seat === view.you || e.n <= (readTo[key] ?? since)) continue;
     out[key] = (out[key] ?? 0) + 1;
   }
