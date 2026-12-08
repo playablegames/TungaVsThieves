@@ -59,9 +59,14 @@ function EndCentre({ view }: { view: View }) {
   return (
     <div className="absolute z-[2] w-[220px] -translate-x-1/2 -translate-y-1/2 rounded-[14px] px-3 pb-3 pt-[11px] text-center shadow-[inset_0_0_0_1px_rgba(247,187,31,.55),0_10px_24px_rgba(0,0,0,.55)]"
       style={{ left: W / 2, top: CY, background: "linear-gradient(rgba(12,44,107,.94), rgba(2,18,48,.96))" }} role="status" aria-live="polite">
-      <span className="absolute -top-[5px] left-1/2 size-2.5 -translate-x-1/2 rotate-45 bg-[#f7bb1f]" aria-hidden />
+      {/* (owner 2026-12-08, box art) the winning side's shield sits on the top edge, in place of the gold diamond */}
+      <span className="absolute -top-[40px] left-1/2 -translate-x-1/2" aria-hidden>
+        {/* eslint-disable-next-line @next/next/no-img-element -- static art */}
+        <img src={village ? "/art/badges/tunga.webp" : "/art/badges/thieves.webp"} alt="" draggable={false}
+          className="tt-pop block h-[64px] w-auto drop-shadow-[0_4px_8px_rgba(0,0,0,.75)]" />
+      </span>
       <span className="absolute -bottom-[5px] left-1/2 size-2.5 -translate-x-1/2 rotate-45 bg-[#f7bb1f]" aria-hidden />
-      <p className="font-[family-name:var(--font-cinzel)] text-[17px] font-bold leading-tight tracking-[1px]" style={{ color: col }}>
+      <p className="mt-[18px] font-[family-name:var(--font-cinzel)] text-[17px] font-bold leading-tight tracking-[1px]" style={{ color: col }}>
         {village ? "THE VILLAGE WINS" : "THE THIEVES WIN"}
       </p>
       <p className="mt-1 text-[12.5px] leading-snug text-white/90">{view.phase.reason}</p>

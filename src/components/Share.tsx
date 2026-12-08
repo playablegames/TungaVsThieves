@@ -14,7 +14,7 @@ function line(won: boolean, role: string, thief: boolean, caught: number): strin
 
 // (owner 2026-11-21, end screen redesign) the picture people post: YOUR role card, WON / LOST, the line that decided
 // the game, and where to play — in the box's night navy + gold.
-async function draw(won: boolean, village: boolean, role: string, sub: string, reason: string): Promise<Blob | null> {
+async function draw(won: boolean, village: boolean, role: string, sub: string, reason: string, thief: boolean): Promise<Blob | null> {
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
   const g = c.getContext("2d");
@@ -23,7 +23,7 @@ async function draw(won: boolean, village: boolean, role: string, sub: string, r
   bg.addColorStop(0, village ? "#2c3f7a" : "#4a1c2a"); bg.addColorStop(0.55, "#0c1638"); bg.addColorStop(1, "#050b22");
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
   const load = (src: string) => new Promise<HTMLImageElement>((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(i); i.src = src; });
-  const [logo, card] = await Promise.all([load("/art/logo-gold.webp"), load(`/art/roles/${role.toLowerCase()}.webp`)]);
+  const [logo, card, badge] = await Promise.all([load("/art/logo-gold.webp"), load(`/art/roles/${role.toLowerCase()}.webp`), load(thief ? "/art/badges/thieves.webp" : "/art/badges/tunga.webp")]);
   const gold = "#f7bb1f", col = won ? gold : "#ff8a7a";
   if (logo.width) { const h = 170, w = (logo.width / logo.height) * h; g.drawImage(logo, (W - w) / 2, 50, w, h); }
   g.textAlign = "center";
@@ -35,6 +35,8 @@ async function draw(won: boolean, village: boolean, role: string, sub: string, r
     const h = 520, w = (card.width / card.height) * h, x = (W - w) / 2, y = 440;
     g.shadowColor = "rgba(0,0,0,.7)"; g.shadowBlur = 40; g.fillStyle = col; g.fillRect(x - 8, y - 8, w + 16, h + 16); g.shadowBlur = 0;
     g.drawImage(card, x, y, w, h);
+    // (owner 2026-12-08, box art) your side's shield on the card's bottom-left corner, as on the end screen
+    if (badge.width) { const bh = 190, bw = (badge.width / badge.height) * bh; g.shadowColor = "rgba(0,0,0,.7)"; g.shadowBlur = 24; g.drawImage(badge, x - bw * 0.45, y + h - bh * 0.7, bw, bh); g.shadowBlur = 0; }
   }
   g.fillStyle = "#ffffff";
   g.font = "bold 50px 'Poppins', Arial, sans-serif";
@@ -67,7 +69,7 @@ export function ShareResult({ won, village, role, thief, caught, reason = "" }: 
     const url = location.origin;
     const text = `${title}! ${sub}\nTunga vs Thieves — play on your phones: ${url}`;
     try {
-      const blob = await draw(won, village, role, sub, reason);
+      const blob = await draw(won, village, role, sub, reason, thief);
       const file = blob ? new File([blob], "tunga-vs-thieves.png", { type: "image/png" }) : null;
       if (file && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text });
       else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");

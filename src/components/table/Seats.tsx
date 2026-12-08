@@ -6,6 +6,9 @@ import { CARD_BACK, roleArt } from "@/components/CardIcon";
 import { isThiefRole, type Note } from "./knowledge";
 import { W, seatSpot } from "./layout";
 
+/** the box's two shields (owner 2026-12-08): house = the village, mask = the thieves */
+export const sideBadge = (role: string) => (isThiefRole(role) ? "/art/badges/thieves.webp" : "/art/badges/tunga.webp");
+
 export interface SeatInfo { seat: number; name: string; alive: boolean; cards?: number; role?: string | null; hand?: string[] | null }
 
 export function Seats({ clock = null, spot = null, lit = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, saying = {}, notes = {}, whispering = [], unread = {}, claims = {} }: {
@@ -128,9 +131,16 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                 </div>
               </div>
             )}
-            <div className="relative -mt-1.5 max-w-[112px] truncate whitespace-nowrap rounded-full bg-[#021230f0] px-3 py-[3px] text-[12.5px] font-semibold"
-              style={{ color: me ? "#f7bb1f" : turn ? "#ffe7a6" : "#fff", boxShadow: `inset 0 0 0 ${me || turn ? 1.5 : 1}px rgba(247,187,31,${me || turn ? 1 : 0.55})` }}>
-              {me ? `${p.name} · you` : p.name}
+            <div className="relative -mt-1.5">
+              <div className="max-w-[112px] truncate whitespace-nowrap rounded-full bg-[#021230f0] px-3 py-[3px] text-[12.5px] font-semibold"
+                style={{ color: me ? "#f7bb1f" : turn ? "#ffe7a6" : "#fff", boxShadow: `inset 0 0 0 ${me || turn ? 1.5 : 1}px rgba(247,187,31,${me || turn ? 1 : 0.55})` }}>
+                {me ? `${p.name} · you` : p.name}
+              </div>
+              {reveal && (me ? myRole : p.role) && (
+                // THE END (owner 2026-12-08, box art): their side as the box's shield at the left end of the name tag
+                <img src={sideBadge(me ? myRole! : p.role!)} alt={isThiefRole(me ? myRole! : p.role!) ? "Thief" : "Villager"}
+                  className="absolute -left-[13px] top-1/2 h-[28px] w-auto -translate-y-1/2 drop-shadow-[0_2px_3px_rgba(0,0,0,.7)]" draggable={false} />
+              )}
             </div>
             {(claims[p.seat] ?? []).length > 0 && (
               // ANNOUNCED: said out loud (true or a lie), with who said it
