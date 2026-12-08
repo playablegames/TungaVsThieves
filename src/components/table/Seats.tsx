@@ -58,7 +58,7 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
         if (me && hideYou) return null;
         const inSpot = spot?.includes(p.seat) ?? false;
         const pick = picked.includes(p.seat) || inSpot;
-        const dark = Boolean(lit) && !lit!.includes(p.seat) && !picked.includes(p.seat);
+        const dark = Boolean(lit) && !lit!.includes(p.seat) && !picked.includes(p.seat) && !saying[p.seat]; // (owner 2026-12-08) whoever is speaking lights up
         const talk = talking.includes(p.seat);
         const hush = whispering.includes(p.seat);
         const ring = (talk ? "0 0 0 5px rgba(126,224,161,.95), 0 0 18px rgba(126,224,161,.7), " : "") + (pick ? "0 0 0 3px #f7bb1f, 0 0 26px rgba(247,187,31,.95)" : turn ? "0 0 0 2.5px #f7bb1f, 0 0 22px rgba(247,187,31,.8)" : me ? "0 0 0 2px #f7bb1f" : "0 0 0 1.5px rgba(247,187,31,.55)");
@@ -118,10 +118,12 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
             </div>
             {saying[p.seat] && (
               // the bubble keeps inside the screen: pinned to the seat's left or right edge near the sides
-              <div className="pointer-events-none absolute bottom-[calc(100%+4px)] z-[4] w-max max-w-[150px]"
+              // (owner 2026-12-08) big enough to read at a glance, a tail pointing at the speaker
+              <div className="pointer-events-none absolute bottom-[calc(100%+8px)] z-[6] w-max max-w-[170px]"
                 style={x > W - 110 ? { right: -8 } : x < 110 ? { left: -8 } : { left: "50%", transform: "translateX(-50%)" }}>
-                <div key={saying[p.seat].key} className="tt-pop relative rounded-xl bg-[#fff7e0] px-2.5 py-1.5 text-center text-[12px] font-semibold leading-snug text-[#2a1404] shadow-[0_6px_14px_rgba(0,0,0,.55)]">
+                <div key={saying[p.seat].key} className="tt-pop relative rounded-2xl bg-[#fff7e0] px-3 py-1.5 text-center text-[15px] font-semibold leading-tight text-[#2a1404] shadow-[0_6px_14px_rgba(0,0,0,.55)]">
                   {saying[p.seat].text}
+                  <span className="absolute -bottom-[5px] size-[11px] rotate-45 bg-[#fff7e0]" style={x > W - 110 ? { right: 30 } : x < 110 ? { left: 30 } : { left: "calc(50% - 5px)" }} />
                 </div>
               </div>
             )}

@@ -149,6 +149,17 @@ export default function DevTable() {
     const id = setTimeout(() => setSaid((x) => [...x, { n: 95000, to: "all", type: "play", msg: `${nm(A)} plays TALASHI on ${nm(B)}.`, data: { seat: A, target: B, card: "TALASHI" } } as TableView["events"][number]]), 4000);
     return () => clearTimeout(id);
   }, [spotDemo, n, start]);
+  // (2026-12-08) ?say=1: two players say something out loud 2 s after the table opens, to see the seat bubbles
+  const sayDemo = q.get("say");
+  useEffect(() => {
+    if (!sayDemo) return;
+    const A = (start.you + 2) % n, B = (start.you + 6) % n, nm = (x: number) => start.s.players[x].name;
+    const id = setTimeout(() => setSaid((x) => [...x,
+      { n: 95100, to: "all", type: "announce", msg: "I am Kisaan", data: { seat: A, about: A, tag: { role: "Kisaan" } } },
+      { n: 95101, to: "all", type: "say", msg: `${nm(B)}: ${nm(A)} is lying`, data: { seat: B } },
+    ] as TableView["events"]), 2000);
+    return () => clearTimeout(id);
+  }, [sayDemo, n, start]);
   if (q.get("phone")) {
     const inner = new URLSearchParams(q); inner.delete("phone");
     return <iframe src={`/dev/table?${inner}`} width={442} height={884} className="fixed left-0 top-0 border-0" title="table" />;

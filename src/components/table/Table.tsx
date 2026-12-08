@@ -59,6 +59,7 @@ function activeSeats(v: TableView): number[] {
 const RING = 2 * Math.PI * 19;
 /** when this phone first saw each talk line (by event n + text): its bubble shows for 7 s from then */
 const HEARD = new Map<string, number>();
+const SAY_MS = 6000; // (owner 2026-12-08) how long an out-loud bubble stays on the seat
 const CHAT_EVENTS = new Set(["say", "chat", "whisper", "whisper_seen", "heard"]);
 
 export function Table({ view, deadline, now, total = 20, onMove, initialOpen = null, voice = null, bots = [], onWhisper, onTell, onChat, onAnnounce, initialBox = null }: {
@@ -214,6 +215,19 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
       if (t !== null && t - (HEARD.get(k) ?? 0) < 5000) whispering.push(...(d.group ?? [d.seat, d.to!]));
     }
   }
+  // SAID OUT LOUD (owner 2026-12-08): an announcement shows as a cream bubble over the speaker's seat for a few seconds,
+  // newest only; whispers stay in the chat circles. Lines from before you sat down don't pop.
+  const saying: Record<number, { text: string; key: number }> = {};
+  for (const e of view.events) {
+    const d = (e.data ?? {}) as { seat?: number };
+    if ((e.type !== "announce" && e.type !== "say" && e.type !== "chat") || typeof d.seat !== "number" || !e.msg || e.n <= openedAt) continue;
+    const k = `${e.n}:s`;
+    if (!HEARD.has(k) && t !== null) HEARD.set(k, t);
+    if (t === null || t - (HEARD.get(k) ?? 0) >= SAY_MS) continue;
+    const i = e.msg.indexOf(":");
+    const text = (e.type === "announce" || i < 0 ? e.msg : e.msg.slice(i + 1)).replace(/\s*🤖/gu, "").trim();
+    saying[d.seat] = { text, key: e.n };
+  }
   // (owner 2026-12-05) unread per chat (a person, a group, everyone); the seat shows its person's count; opening clears it
   const unreadBy = unreadCounts(view, readTo, openedAt, chatWith);
   const unread: Record<number, number> = {};
@@ -292,7 +306,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
 
         <Altar view={view} />
         <Centre view={view} onRoles={() => { play("tap"); setRolesOpen(true); }} />
-        <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims}
+        <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims} saying={saying}
           onSeat={!open && !giving && up.length === 0 ? (s) => { // (owner 2026-12-07) seats stay tappable in a vote: announce from there
             play("tap");
             // making a group: a tap adds or removes a living player
