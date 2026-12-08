@@ -18,7 +18,7 @@ import { notes as knownNotes } from "./knowledge";
 import { SecretLayer } from "./SecretLayer";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
 import { ProfileBox } from "./ProfileBox";
-import { ChatBubbles, ChatPanel, chatList, GroupPickPanel, groupKey, membersOf, personKey, personOf, seatClaims, SELF, unreadCounts, useKeyboardLift, type ChatKey } from "./WhisperPanel";
+import { ChatBubbles, ChatPanel, chatList, membersOf, personKey, personOf, seatClaims, SELF, unreadCounts, useKeyboardLift, type ChatKey } from "./WhisperPanel";
 import { CardFace, LINE } from "./CardSheet";
 import { CARD, isStoneCard } from "@/lib/cards";
 
@@ -111,7 +111,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
   const [chatWith, setChatWith] = useState<ChatKey | null>(null);
   const [chatMode, setChatMode] = useState<"chat" | "announce">("chat");
   const [picking, setPicking] = useState<number[] | null>(null);
-  const [tapping, setTapping] = useState(false); // "Add members": the table is open for taps
+  const [tapping, setTapping] = useState(false);
   const [drafts, setDrafts] = useState<Record<ChatKey, string>>({});
   const [chatAt, setChatAt] = useState(""); // the decision that was on when you opened the chat
   // (owner 2026-11-23) answering a question put to you, or whispering a fact to the bot beside you
@@ -273,7 +273,10 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         {chatShown && (
           <RectTable view={view} height={chatTop} active={acting} lit={lit} notes={knownNotes(view.events, you)} unread={unread}
             clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null}
-            onSeat={(s) => { play("tap"); if (s === you) openChat(SELF, "announce"); else openChat(personKey(s), "chat"); }} />
+            onSeat={(s) => {
+              play("tap");
+              if (s === you) openChat(SELF, "announce"); else openChat(personKey(s), "chat");
+            }} />
         )}
 
         {/* the round table — only above your hand, so it never sits over your cards (they must stay tappable) */}
@@ -391,7 +394,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
             <ProfileBox view={view} seat={box} unread={self ? 0 : unread[box] ?? 0} onClose={() => setBox(null)}
               onChat={self ? null : () => openChat(personKey(box), "chat")}
               onAnnounce={canTalk && onAnnounce ? () => openChat(self ? SELF : personKey(box), "announce") : null}
-              onGroup={self && canTalk && view.players.filter((q) => q.alive && q.seat !== you).length >= 2 ? () => { setBox(null); setPicking([]); setTapping(false); } : null}
+              onGroup={null /* (owner 2026-12-08) groups removed */}
               onMore={voice && !self && !bots.includes(box) ? () => { setWho(box); setBox(null); } : null} />
           );
         })()}
@@ -410,16 +413,10 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
               ask={!loud && preset ? (preset === "role" ? "They ask: what is your role?" : "They ask: do you have a Stone?") : null}
               onSend={send} draft={drafts[`${k}:${chatMode}`] ?? ""} setDraft={(x) => setDrafts((d) => ({ ...d, [`${k}:${chatMode}`]: x }))}
               onMore={voice && p !== null && p !== you && !bots.includes(p) ? () => { setWho(p); openChat(null); } : null}
-              onGroup={loud || view.phase.kind === "over" ? null : p !== null && p !== you ? () => { openChat(null); setPicking([p]); setTapping(false); }
-                : k.startsWith("g:") ? () => { const m = membersOf(k).filter((x) => x !== you); openChat(null); setPicking(m); setTapping(true); } : null}
+              onGroup={null /* (owner 2026-12-08) groups removed */}
               onClose={() => { if (preset && asked) setSkipped((x) => [...x, asked.n]); openChat(null); }} />
           );
         })()}
-        {picking && !voting && !open && !giving && (
-          <GroupPickPanel view={view} picked={picking} tapping={tapping} onAdd={() => setTapping(true)} onDone={() => setTapping(false)}
-            onClose={() => { setPicking(null); setTapping(false); }}
-            onStart={() => { const k = groupKey([you, ...picking]); openChat(k); }} />
-        )}
         {giving && <GiftPanel view={view} picked={picked} setPicked={setPicked} onMove={(m) => { play("tap"); onMove(m); }} />}
 
         {rolesOpen && <RolesSheet roles={view.rolesInPlay} onClose={() => setRolesOpen(false)} />}

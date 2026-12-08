@@ -2,7 +2,7 @@
 // from a stored game. A server call has no memory between requests, so each call rebuilds every bot's brain from the
 // game's own log: it reads the OLD events quietly (beliefs only, no talk), then the NEW ones out loud (it may answer).
 // What a bot already said is read back from the log, so a rebuilt bot never says the same hunch twice.
-import { Brain, decide, reconsider, SKILLS, talkPriority, talkyOf, type SkillName } from "@/rules/brain";
+import { Brain, decide, reconsider, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
 import { next } from "@/rules/rng";
 import { ask, move, tell, type Move, type State, type Talk } from "@/rules/game";
 
@@ -70,7 +70,7 @@ export class BotTable {
       b.scheme(s, this.r);
       for (const a of b.asks.splice(0)) { const at = s; priv.push(() => ask(at, bot.seat, a.to, a.card)); }
       for (const w of b.tells.splice(0)) { const at = s; priv.push(() => tell(at, bot.seat, w.to, w.talk)); }
-      for (const t of b.out.splice(0).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) });
+      for (const t of b.out.splice(0).filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) });
     }
     if (priv.length && s.phase.kind !== "over") {
       const pick = priv[Math.floor(next(this.r) * priv.length)];

@@ -1220,7 +1220,7 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
       if (EXP.includes("S")) b.scheme(s, r);
       for (const a of b.asks.splice(0)) { const at = s; priv.push(() => ask(at, b.seat, a.to, a.card)); }
       for (const w of b.tells.splice(0)) { const at = s; priv.push(() => tell(at, b.seat, w.to, w.talk)); }
-      for (const t of b.out.splice(0).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) });
+      for (const t of b.out.splice(0).filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) });
     }
     if (priv.length) { try { s = priv[Math.floor(next(r) * priv.length)](); } catch { /* seats moved */ } }
     if (said.length && (s.phase as { kind: string }).kind !== "over") {
@@ -1284,6 +1284,23 @@ function endNotes(s: State): string[] {
 
 /** for scripts/teams.mts: the team table the bots' games use (tsx may load game.ts twice — this is the bots' copy) */
 export { TABLE as BOT_TABLE } from "./game";
+
+/** FEWER WORDS (owner 2026-12-08: "bots talk a lot, that's the problem"): a bot says at most ONE line out loud per round,
+ *  never the same line twice in a game, and no reactions — except the last round's "my Kundli caught a thief" (prio 4). */
+export function worthSaying(s: State, seat: number, t: Talk): boolean {
+  if (t.t === "react") return false;
+  const same = (k: Talk) => JSON.stringify(k) === JSON.stringify(t);
+  let roundAt = 0;
+  for (let i = s.events.length - 1; i >= 0; i--) if (s.events[i].type === "round") { roundAt = s.events[i].n; break; }
+  let thisRound = false;
+  for (const e of s.events) {
+    const d = e.data as { seat?: number; talk?: Talk } | undefined;
+    if (e.type !== "say" || d?.seat !== seat || !d.talk) continue;
+    if (same(d.talk)) return false;
+    if (e.n > roundAt) thisRound = true;
+  }
+  return !thisRound || talkPriority(s, seat, t) >= 4;
+}
 
 /** who gets the one line (owner 2026-11-23): answering about yourself 3 · hitting back at whoever accused you 2 ·
  *  news about someone else 1 · a reaction 0 */

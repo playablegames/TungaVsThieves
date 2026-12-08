@@ -77,17 +77,18 @@ export function moveOf(e: Ev, name: (s: number) => string): { actor: number; sea
   if (typeof d.seat !== "number") return null;
   const a = d.seat;
   switch (e.type) {
-    case "play": return d.card ? { actor: a, seats: [a, ...(typeof d.target === "number" ? [d.target] : [])], text: `played ${cn(d.card)}${typeof d.target === "number" ? ` on ${name(d.target)}` : ""}` } : null;
-    case "pass": { if (d.auto) return null; const m = /passes (\d+) cards/.exec(e.msg); return { actor: a, seats: [a], text: `passed ${m?.[1] ?? 3} cards` }; }
-    case "teer_kaman": return { actor: a, seats: [a, d.target!], text: `played Teer Kaman on ${name(d.target!)}: ${(d.roles ?? []).join(" or ")} · ${d.hit ? "Hit" : "Miss"}` };
-    case "dal_badal": return { actor: a, seats: [a, ...(d.targets ?? [])], text: `played Dal Badal and showed ${d.role}, roles shuffled with ${(d.targets ?? []).map(name).join(" and ")}` };
-    case "ballot": return { actor: a, seats: [a, ...(typeof d.for === "number" ? [d.for] : [])], text: `${d.changed ? "changed vote to" : "voted"} ${typeof d.for === "number" ? name(d.for) : "nobody"}` };
-    case "out": return { actor: a, seats: [a], text: /voted out/.test(e.msg) ? "was voted out" : "is out" };
-    case "gift": return { actor: a, seats: [a, d.to!], text: `gave the extra vote to ${name(d.to!)}` };
+    // (owner 2026-12-08 "less text") a move is a few words: "Passed", "Kundli on Moon", "Voted Golu"
+    case "play": return d.card ? { actor: a, seats: [a, ...(typeof d.target === "number" ? [d.target] : [])], text: `${cn(d.card)}${typeof d.target === "number" ? ` on ${name(d.target)}` : ""}` } : null;
+    case "pass": { if (d.auto) return null; return { actor: a, seats: [a], text: "Passed" }; }
+    case "teer_kaman": return { actor: a, seats: [a, d.target!], text: `Teer Kaman on ${name(d.target!)} · ${(d.roles ?? []).join(" or ")} · ${d.hit ? "Hit" : "Miss"}` };
+    case "dal_badal": return { actor: a, seats: [a, ...(d.targets ?? [])], text: `Dal Badal · showed ${d.role} · with ${(d.targets ?? []).map(name).join(", ")}` };
+    case "ballot": return { actor: a, seats: [a, ...(typeof d.for === "number" ? [d.for] : [])], text: `Voted ${typeof d.for === "number" ? name(d.for) : "nobody"}` };
+    case "out": return { actor: a, seats: [a], text: /voted out/.test(e.msg) ? "Voted out" : "Out" };
+    case "gift": return { actor: a, seats: [a, d.to!], text: `Gave vote to ${name(d.to!)}` };
     // (owner 2026-12-07: "every action ... must be visible on his chat") the table sees THAT they whispered
     case "whisper_seen": {
       const others = Array.isArray(d.group) ? d.group.filter((x) => x !== a) : typeof d.to === "number" ? [d.to] : [];
-      return { actor: a, seats: [a, ...others], text: `${others.length > 1 ? "started a group chat with" : "whispered to"} ${others.map(name).join(", ")}` };
+      return { actor: a, seats: [a, ...others], text: `Whispered to ${others.map(name).join(", ")}` };
     }
     default: return null;
   }
@@ -108,15 +109,21 @@ function secretOf(e: Ev, name: (s: number) => string): { seat: number; text: str
   }
 }
 
-/** THE FILE: every line of one chat, oldest first, the whole game */
+/** THE FILE: every line of one chat, oldest first, the whole game.
+ *  (owner 2026-12-08 "less text, bigger words") the name then the words ("Raju: I am Kisaan"), moves in a few words with no
+ *  name when they are this player's own, a line said again is not shown again. */
 export function chatLines(view: TableView, key: ChatKey): Line[] {
   const you = view.you;
   const name = (s: number) => (s === you ? "you" : short(view, s));
   const Name = (s: number) => (s === you ? "You" : short(view, s));
   const p = key === SELF ? you : personOf(key);
   const out: Line[] = [];
+  const said = new Set<string>();
   let round = 1, seenRound = false;
-  const add = (l: Omit<Line, "key" | "round">) => out.push({ ...l, key, round });
+  const add = (l: Omit<Line, "key" | "round">) => {
+    if (l.kind !== "move") { const k = `${l.from}|${l.text.toLowerCase()}`; if (said.has(k)) return; said.add(k); }
+    out.push({ ...l, key, round });
+  };
   for (const e of view.events) {
     const d = (e.data ?? {}) as D;
     if (e.type === "round") { if (seenRound) round++; seenRound = true; continue; }
@@ -124,17 +131,17 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
     if (e.type === "whisper_seen" && (d.seat === you || d.to === you || (Array.isArray(d.group) && d.group.includes(you)))) continue;
     if (p !== null) {
       const m = moveOf(e, name);
-      if (m) { if (m.seats.includes(p)) add({ n: e.n, from: m.actor, lead: Name(m.actor), text: m.text, kind: "move" }); continue; }
+      if (m) { if (m.seats.includes(p)) add({ n: e.n, from: m.actor, lead: m.actor === p && key !== SELF ? "" : Name(m.actor), text: m.text, kind: "move" }); continue; }
       const sec = key === SELF ? null : secretOf(e, name);
-      if (sec) { if (sec.seat === p) add({ n: e.n, from: you, lead: "Only you saw:", text: sec.text, kind: "secret" }); continue; }
+      if (sec) { if (sec.seat === p) add({ n: e.n, from: you, lead: "You saw:", text: sec.text, kind: "secret" }); continue; }
       if (LOUD.has(e.type) && typeof d.seat === "number" && e.msg) {
         if (d.seat === p || aboutOf(e) === p)
-          add({ n: e.n, from: d.seat, lead: d.seat === you ? "You claim:" : `${Name(d.seat)} claims:`, text: textOf(e), kind: "announce", ask: d.talk?.t === "ask" ? d.talk : undefined });
+          add({ n: e.n, from: d.seat, lead: `${Name(d.seat)}:`, text: textOf(e), kind: "announce", ask: d.talk?.t === "ask" ? d.talk : undefined });
         continue;
       }
     }
     if (e.type === "whisper" && key !== SELF && keyOf(e, you) === key)
-      add({ n: e.n, from: d.seat!, lead: d.seat === you ? "You:" : `${Name(d.seat!)} says:`, text: noBot(e.msg), kind: "talk", ask: d.talk?.t === "ask" ? d.talk : undefined });
+      add({ n: e.n, from: d.seat!, lead: `${Name(d.seat!)}:`, text: noBot(e.msg), kind: "talk", ask: d.talk?.t === "ask" ? d.talk : undefined });
   }
   return out;
 }
@@ -310,12 +317,15 @@ export function ChatPanel({ view, chat, mode, top, lift, onSend, onClose, onMore
       </div>
       <div ref={box} className="flex min-h-0 flex-1 flex-col gap-[7px] overflow-y-auto px-3.5 py-2.5">
         {lines.length === 0 && <p className="m-auto text-[13px] text-[#ffe7a680]">Nothing yet</p>}
-        {lines.map((l) => (
-          <p key={l.n} className={`text-[14.5px] leading-[1.35] ${l.kind === "move" ? "text-white/80" : "text-white"}`}>
-            <span className="font-bold" style={{ color: l.kind === "secret" ? "#cbb8ff" : l.from === you ? "#f7bb1f" : seatColour(l.from).hex }}>{l.lead}</span>{" "}
-            <span className={l.kind === "secret" ? "text-[#e6dcff]" : ""}>{l.text}</span>
-            <span className="float-right ml-2 mt-[3px] text-[11px] font-semibold text-white/35">R{l.round}</span>
-          </p>
+        {lines.map((l, i) => (
+          <div key={l.n}>
+            {/* (owner 2026-12-08) the round as a small header, once */}
+            {(i === 0 || lines[i - 1].round !== l.round) && <p className="mb-1 mt-1.5 text-center text-[12px] font-semibold tracking-[2px] text-white/40">ROUND {l.round}</p>}
+            <p className={`text-[18px] leading-[1.3] ${l.kind === "move" ? "text-[16px] text-white/55" : "text-white"}`}>
+              {l.lead && <span className="font-bold" style={{ color: l.kind === "secret" ? "#cbb8ff" : l.from === you ? "#f7bb1f" : seatColour(l.from).hex }}>{l.lead} </span>}
+              <span className={l.kind === "secret" ? "text-[#e6dcff]" : ""}>{l.text}</span>
+            </p>
+          </div>
         ))}
       </div>
       {ask && <p className="shrink-0 px-3 pb-1 text-center text-[12.5px] font-semibold text-[#f7bb1f]">{ask}</p>}
