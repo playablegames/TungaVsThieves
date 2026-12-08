@@ -12,14 +12,16 @@
 //   ?box=3        open the tap-a-player box on seat 3 (Chat + tags)
 //   ?ask=role     the player after you asks your role out loud (&priv=1 by whisper; ask=stone: your Stones)
 //   ?chat=1       sample chat: whispers to you, a group, table talk (your own messages are added as you send)
+//   ?phase=lobby  the waiting room (n seated, you host) — preview only, nothing is sent
 //   ?phone=1      show it inside a true 442×884 phone frame (headless Chrome can't make a window that narrow)
 import { notFound, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Table } from "@/components/table/Table";
 import { EndSheet } from "@/components/table/EndSheet";
-import { move, newGame, tell, view, type Card, type State } from "@/rules/game";
+import { move, newGame, tell, view, TABLE, type Card, type State } from "@/rules/game";
 import { playGame, SKILLS } from "@/rules/brain";
-import type { TableView } from "@/server/game";
+import type { ClientState, TableView } from "@/server/game";
+import { WaitingRoom } from "@/components/table/WaitingRoom";
 
 const NAMES = ["Moon", "Pappu", "Babu Rao", "Shyam", "Raju", "Munna", "Neha", "Kabir", "Meera", "Arjun", "Zoya", "Dev"];
 
@@ -150,6 +152,14 @@ export default function DevTable() {
   if (q.get("phone")) {
     const inner = new URLSearchParams(q); inner.delete("phone");
     return <iframe src={`/dev/table?${inner}`} width={442} height={884} className="fixed left-0 top-0 border-0" title="table" />;
+  }
+  // (2026-12-08) ?phase=lobby: the waiting room with n seated (you = the host, seat 0); nothing is sent anywhere
+  if (q.get("phase") === "lobby") {
+    const names = NAMES.slice(0, n);
+    const fake = { code: "ABCDE", version: 1, status: "lobby", you: { seat: 0, name: names[0], host: true, away: false, alerts: false },
+      lobby: { names, bots: names.map((_, i) => i > 0), table: TABLE, min: 4, max: 12 }, view: null, deadline: null, serverNow: 0,
+      messages: [], timers: {}, voice: "mesh", host: 0, away: [], bots: [], muted: [], next: null } as unknown as ClientState;
+    return <WaitingRoom state={fake} token="dev" onStarted={() => {}} voice={null} />;
   }
   // the end = the same table, roles face up, with Play again · Share · Home where your cards were (owner 2026-11-23)
   const end = s.phase.kind === "over" ? <EndSheet view={view(s, start.you) as TableView} host hostName="" next={null} busy={false} error={null} onAgain={() => {}} onFollow={() => {}} /> : null;

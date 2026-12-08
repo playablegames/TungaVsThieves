@@ -14,7 +14,8 @@ import { play, unlockOnFirstTap } from "@/lib/sfx";
 import { setMood, startMusicOnFirstTap, stopMusic } from "@/lib/music";
 import { THIEVES, VILLAGERS } from "@/rules/game";
 import type { ClientState } from "@/server/game";
-import { CY, HAND_TOP, W, H, seatSpot } from "./layout";
+import { BOX_TOP, HAND_TOP, W, H, seatSpot } from "./layout";
+import { AltarStill } from "./Altar";
 import { MatEdge, VillageScene } from "./VillageScene";
 import { Seats } from "./Seats";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
@@ -105,9 +106,11 @@ export function WaitingRoom({ state, token, onStarted, voice, spinning = false }
           </button>
         </div>
 
-        {/* the centre (owner 2026-11-23): the table code, who is seated, and the host's two buttons */}
-        <div className="absolute z-[3] w-[196px] -translate-x-1/2 -translate-y-1/2 rounded-[16px] px-3.5 pb-3.5 pt-3 text-center shadow-[inset_0_0_0_1px_rgba(247,187,31,.55),0_10px_24px_rgba(0,0,0,.55)]"
-          style={{ left: W / 2, top: CY, background: "linear-gradient(rgba(12,44,107,.95), rgba(2,18,48,.97))" }} role="status" aria-live="polite">
+        {/* (owner 2026-12-08) the altar waits in the middle, its hollows empty until the Stones are dealt */}
+        <AltarStill />
+        {/* the centre (owner 2026-11-23): the table code, who is seated, and the host's two buttons — below the hollows (2026-12-08) */}
+        <div className="absolute z-[3] w-[196px] rounded-[16px] px-3.5 pb-3.5 pt-3 text-center shadow-[inset_0_0_0_1px_rgba(247,187,31,.55),0_10px_24px_rgba(0,0,0,.55)]"
+          style={{ left: W / 2, top: BOX_TOP, transform: "translateX(-50%)", background: "linear-gradient(rgba(12,44,107,.95), rgba(2,18,48,.97))" }} role="status" aria-live="polite">
           <span className="absolute -top-[5px] left-1/2 size-2.5 -translate-x-1/2 rotate-45 bg-[#f7bb1f]" aria-hidden />
           <span className="absolute -bottom-[5px] left-1/2 size-2.5 -translate-x-1/2 rotate-45 bg-[#f7bb1f]" aria-hidden />
           <button onClick={() => { play("tap"); copy(); }} aria-label="Copy the table link" className="font-[family-name:var(--font-cinzel)] text-[12px] font-bold tracking-[2px] text-[#f7bb1f]">
@@ -125,7 +128,7 @@ export function WaitingRoom({ state, token, onStarted, voice, spinning = false }
 
         <div className={`pointer-events-none absolute inset-0 z-[2] [&>*]:pointer-events-auto ${spinning ? "tt-flip" : ""}`}>
         <Seats players={players} you={me} myRole={null} reveal={!backs} active={[]} total={seats} talking={voice?.talking} muted={voice?.muted}
-          onSeat={spinning ? undefined : (s) => { play("tap"); setOpen(s === me ? null : s); }} />
+          onSeat={spinning ? undefined : (s) => { play("tap"); setOpen(s); }} />
         {/* the empty seats: tap to invite */}
         {Array.from({ length: seats - n }, (_, k) => {
           const { x, y } = seatSpot(n + k, me, seats);
@@ -160,7 +163,11 @@ export function WaitingRoom({ state, token, onStarted, voice, spinning = false }
         <MatEdge />
       </div>
 
-      {sel !== null && (
+      {/* (owner 2026-12-07 plan) tap your own seat: change your name, lobby only */}
+      {sel !== null && sel === me && (
+        <NameSheet name={lobby.names[me]} onSave={async (name) => { await api.rename(state.code, token, me, name); onStarted(); setOpen(null); }} onClose={() => setOpen(null)} />
+      )}
+      {sel !== null && sel !== me && (
         <SeatSheet key={sel} name={lobby.names[sel]} bot={lobby.bots[sel]} host={host} isHost={sel === state.host} busy={busy}
           voice={voice} muted={Boolean(voice?.muted.includes(sel))}
           onMute={(on) => voice?.mute(sel, on)}
@@ -169,6 +176,38 @@ export function WaitingRoom({ state, token, onStarted, voice, spinning = false }
           onClose={() => setOpen(null)} />
       )}
       {settings && <SettingsSheet onClose={() => setSettings(false)} />}
+    </div>
+  );
+}
+
+/** TAP YOUR OWN SEAT in the lobby: one box, your name, Save (max 12, the server's NAME_MAX) */
+function NameSheet({ name, onSave, onClose }: { name: string; onSave: (name: string) => Promise<void>; onClose: () => void }) {
+  const [value, setValue] = useState(name);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const clean = value.replace(/\s+/g, " ").trim();
+  async function save() {
+    if (!clean || clean === name) { onClose(); return; }
+    play("tap"); setSaving(true); setErr(null);
+    try { await onSave(clean); } catch (e) { setErr((e as Error).message); setSaving(false); }
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center text-[#ffe7a6]" role="dialog" aria-label="Your name" style={{ fontFamily: "var(--font-poppins), Poppins, sans-serif" }}>
+      <button aria-label="Close" className="absolute inset-0 bg-black/55" onClick={onClose} />
+      <div className="relative w-full max-w-[420px] rounded-t-3xl px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-4"
+        style={{ background: "linear-gradient(#020a1e, #020818)", boxShadow: "inset 0 1.5px 0 rgba(247,187,31,.6)" }}>
+        <p className="text-center text-[16px] font-semibold">Your name</p>
+        <button onClick={onClose} aria-label="Close" className="absolute right-4 top-2.5 grid size-11 place-items-center rounded-xl text-[#f7bb1f]" style={{ boxShadow: gold }}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 5l14 14M19 5L5 19" /></svg>
+        </button>
+        <div className="mt-5 flex flex-col gap-3">
+          <input value={value} maxLength={12} autoFocus autoComplete="off" spellCheck={false} aria-label="Your name"
+            onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") save(); }}
+            className="h-12 rounded-xl border border-[#f7bb1f80] bg-[#061538] px-4 text-center text-[17px] font-semibold text-white caret-[#f7bb1f] outline-none focus:border-[#f7bb1f]" />
+          {err && <p role="alert" className="rounded-lg bg-[#5a1010e6] px-2 py-1 text-center text-[12.5px] text-white">{err}</p>}
+          <button disabled={saving || !clean} onClick={save} className={`h-[52px] text-[16px] ${goldBtn}`}>{saving ? "Saving…" : "Save"}</button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -23,6 +23,32 @@ const atStart = (v: TableView) => v.phase.kind !== "over" && v.round === 1 && !v
 
 const still = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+/** the altar itself: moonlight on it, its shadow on the ground, the stone and garland */
+function AltarBase() {
+  return (
+    <>
+      <div className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: W / 2, top: ALTAR_CY, width: ALTAR_W + 90, height: ALTAR_H + 90, background: "radial-gradient(closest-side, rgba(120,160,255,.22), rgba(120,160,255,0))" }} />
+      <div className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: W / 2 + 4, top: ALTAR_CY + 10, width: ALTAR_W, height: ALTAR_H, background: "radial-gradient(closest-side, rgba(0,0,0,.6) 85%, rgba(0,0,0,0))" }} />
+      <img src="/art/altar.webp" alt="" draggable={false} className="absolute -translate-x-1/2 -translate-y-1/2"
+        style={{ left: W / 2, top: ALTAR_CY, width: ALTAR_W, height: ALTAR_H, filter: "brightness(.85)" }} />
+    </>
+  );
+}
+
+/** THE LOBBY (owner 2026-12-08): the same altar, waiting — the two hollows breathe, no Stones yet */
+export function AltarStill() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-[1]">
+      <AltarBase />
+      {STONES.map(({ glow }, i) => (
+        <div key={i} className="tt-hollow absolute rounded-full"
+          style={{ left: HOLLOWS[i].x - HOLLOW_R * 1.8, top: HOLLOWS[i].y - HOLLOW_R * 1.8, width: HOLLOW_R * 3.6, height: HOLLOW_R * 3.6,
+            background: `radial-gradient(closest-side, rgba(${glow},.32), rgba(${glow},.1) 55%, rgba(${glow},0))`, animationDelay: `-${i * 1.3}s` }} />
+      ))}
+    </div>
+  );
+}
+
 export function Altar({ view }: { view: TableView }) {
   const over = view.phase.kind === "over";
   // the opening plays once, when the table opens at the very start (a table opened mid-game stays quiet)
@@ -96,11 +122,7 @@ export function Altar({ view }: { view: TableView }) {
 
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-[1]">
-      {/* moonlight on the altar, and its shadow on the ground */}
-      <div className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: W / 2, top: ALTAR_CY, width: ALTAR_W + 90, height: ALTAR_H + 90, background: "radial-gradient(closest-side, rgba(120,160,255,.22), rgba(120,160,255,0))" }} />
-      <div className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: W / 2 + 4, top: ALTAR_CY + 10, width: ALTAR_W, height: ALTAR_H, background: "radial-gradient(closest-side, rgba(0,0,0,.6) 85%, rgba(0,0,0,0))" }} />
-      <img src="/art/altar.webp" alt="" draggable={false} className="absolute -translate-x-1/2 -translate-y-1/2"
-        style={{ left: W / 2, top: ALTAR_CY, width: ALTAR_W, height: ALTAR_H, filter: "brightness(.85)" }} />
+      <AltarBase />
       {village && (
         <div ref={garland} className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full"
           style={{ left: W / 2, top: ALTAR_CY - 6, width: ALTAR_W * 0.8, height: ALTAR_W * 0.8, boxShadow: "0 0 26px 8px rgba(255,170,40,.55), inset 0 0 26px 6px rgba(255,170,40,.45)" }} />
