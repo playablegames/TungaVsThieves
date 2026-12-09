@@ -12,8 +12,10 @@ const goldBtn = `${btn} bg-gradient-to-b from-[#f7c94a] to-[#e0a020] text-[#2a14
 const lineBtn = `${btn} bg-[#0a1838] text-[#ffe7a6] shadow-[inset_0_0_0_1.5px_rgba(247,187,31,.6)]`;
 
 /** the box, opening from the seat you tapped (above it, or below it for the seats at the top of the table) */
-export function ProfileBox({ view, seat, unread, onChat, onAnnounce, onGroup, onMore, onClose }: {
+export function ProfileBox({ view, seat, unread, onChat, onAnnounce, onGroup, onMore, onClose, later = false }: {
   view: TableView; seat: number; unread: number;
+  /** (owner 2026-12-09) not your turn: you can read, but talking waits for your turn */
+  later?: boolean;
   onChat: (() => void) | null; onAnnounce: (() => void) | null; onGroup: (() => void) | null;
   onMore: (() => void) | null; onClose: () => void;
 }) {
@@ -37,7 +39,8 @@ export function ProfileBox({ view, seat, unread, onChat, onAnnounce, onGroup, on
             {unread > 0 && <span className="absolute -right-1.5 -top-1.5 grid h-[22px] min-w-[22px] place-items-center rounded-full bg-[#e8434b] px-1 text-[12px] font-bold text-white shadow-[0_0_0_2px_#021230]">{unread}</span>}
           </button>
         )}
-        {onAnnounce && <button onClick={() => { play("tap"); onAnnounce(); }} className={self ? goldBtn : lineBtn}>Announce</button>}
+        {onAnnounce && <button disabled={later} onClick={() => { play("tap"); onAnnounce(); }} className={self ? goldBtn : lineBtn}>Announce</button>}
+        {later && <p className="text-center text-[12px] font-semibold text-[#ffe7a6b3]">Talk on your turn</p>}
         {self && onGroup && <button onClick={() => { play("tap"); onGroup(); }} className={lineBtn}>Group</button>}
         {onMore && (
           <button onClick={() => { play("tap"); onMore(); }} className="h-8 w-full text-[12px] text-[#ffe7a6a6] underline-offset-2 active:underline">Mute · Report</button>

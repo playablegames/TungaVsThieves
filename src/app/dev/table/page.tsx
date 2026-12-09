@@ -15,6 +15,7 @@
 //   ?phase=end      a whole bot game played out (&seed=5): the real end story (What happened)
 //   ?phase=lobby  the waiting room (n seated, you host) — preview only, nothing is sent
 //   ?moment=tk|tkhit|dal  a Teer Kaman miss / hit, or a Dal Badal, 2.5 s after opening
+//   ?intro=1      play the village intro (off by default in dev)
 //   ?phone=1      show it inside a true 442×884 phone frame (headless Chrome can't make a window that narrow)
 import { notFound, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -201,7 +202,7 @@ export default function DevTable() {
   const end = s.phase.kind === "over" ? <EndSheet view={view(s, start.you) as TableView} host hostName="" next={null} busy={false} error={null} onAgain={() => {}} onFollow={() => {}} /> : null;
   return (
     <>
-    <Table view={withChat(tally ? { ...(view(s, start.you) as TableView), events: [...(view(s, start.you) as TableView).events, tally] } : view(s, start.you) as TableView)} deadline={deadline} now={now} initialOpen={open} initialBox={q.get("box") ? Number(q.get("box")) : null}
+    <Table intro={q.get("intro") === "1"} view={withChat(tally ? { ...(view(s, start.you) as TableView), events: [...(view(s, start.you) as TableView).events, tally] } : view(s, start.you) as TableView)} deadline={deadline} now={now} initialOpen={open} initialBox={q.get("box") ? Number(q.get("box")) : null}
       onWhisper={(to, text) => add({ to: "all", type: "whisper", msg: text, data: Array.isArray(to) ? { seat: start.you, group: [start.you, ...to].sort((x, y) => x - y) } : { seat: start.you, to } })}
       onAnnounce={async (about, text) => add({ to: "all", type: "announce", msg: text, data: { seat: start.you, about } })} onChat={(text) => add({ to: "all", type: "say", msg: `${start.s.players[start.you].name}: ${text}`, data: { seat: start.you } })} onTell={async (to, talk) => { try { setS((x) => tell(x, start.you, to, talk)); } catch (e) { alert((e as Error).message); } return true; }}
       onMove={(m) => { try { setS(move(s, start.you, m)); } catch (e) { alert((e as Error).message); } }} />

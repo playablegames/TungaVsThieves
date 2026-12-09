@@ -6,12 +6,18 @@ import {
   removeBot, renameSeat, startGame, sweep, tick, whisper,
 } from "./game";
 import { memoryStore } from "./store";
-import { besideMe, legalMoves, waitingOn, type Move } from "@/rules/game";
+import { besideMe, canSpeak, legalMoves, waitingOn, type Move } from "@/rules/game";
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(1_800_000_000_000); chatLimit.gapMs = 0; });
 afterEach(() => { vi.useRealTimers(); });
 
 const row = async (code: string) => (await memoryStore.get(code))!;
+/** (owner 2026-12-09: talk on your own turn) put the game on this seat's turn, for the talk tests */
+const turnTo = async (code: string, seat: number) => {
+  const r = await row(code);
+  r.state!.phase = { kind: "turn", seat };
+  expect(await memoryStore.update(r, r.version)).toBe(true);
+};
 const fails = async (p: Promise<unknown>, status: number) => {
   const e = await p.then(() => null, (x) => x);
   expect(e).toBeInstanceOf(HttpError);
@@ -46,7 +52,7 @@ async function playOut(code: string, opts: { idle?: number; talk?: number } = {}
     if (step % 7 === 0) await checkNoLeak(code);
     if (people.length && rnd() > (opts.idle ?? 0)) {
       const x = pick(people);
-      if (rnd() < (opts.talk ?? 0)) await act(code, r.lobby[x].token, { kind: "say", talk: { t: "accuse", target: (x + 1) % s.players.length } });
+      if (rnd() < (opts.talk ?? 0) && canSpeak(s, x)) await act(code, r.lobby[x].token, { kind: "say", talk: { t: "accuse", target: (x + 1) % s.players.length } });
       const moves = legalMoves(s, x).filter((m) => m.kind !== "dal_badal" || rnd() < 0.2);
       await act(code, r.lobby[x].token, pick(moves));
       continue;
@@ -142,8 +148,12 @@ describe("moves from a phone", () => {
     if (!waitingOn(r.state!).includes(me)) expect((await fails(act(code, token, { kind: "pass" }), 422)).message).toBe("Not your move");
   });
 
-  it("talk is anyone's, any time, and never moves the clock", async () => {
+  it("talk is on your own turn (owner 2026-12-09) and never moves the clock", async () => {
     const { code, token } = await createBotGame("Asha", 4); await startGame(code, token); // bot tables open in the lobby (owner 2026-11-23)
+    const me0 = (await row(code)).lobby.findIndex((p) => p.token === token);
+    await turnTo(code, (me0 + 1) % 4);
+    await fails(act(code, token, { kind: "say", talk: { t: "react", emoji: "shock" } }), 422);
+    await turnTo(code, me0);
     const before = await row(code);
     await act(code, token, { kind: "say", talk: { t: "react", emoji: "shock" } });
     const after = await row(code);
@@ -233,6 +243,10 @@ describe("chat", () => {
   it("anyone seated may chat, 80 letters of text (owner 2026-12-05), one message every 2 seconds", async () => {
     const { code, token } = await createBotGame("Asha", 4); await startGame(code, token); // bot tables open in the lobby (owner 2026-11-23)
     chatLimit.gapMs = 2000;
+    const me0 = (await row(code)).lobby.findIndex((p) => p.token === token);
+    await turnTo(code, (me0 + 1) % 4);
+    await fails(chat(code, token, "not now"), 409); // (owner 2026-12-09) talk on your own turn
+    await turnTo(code, me0);
     await chat(code, token, "x".repeat(150));
     await fails(chat(code, token, "again"), 429);
     vi.setSystemTime(Date.now() + 2001);
@@ -244,7 +258,9 @@ describe("chat", () => {
   it("(2026-12-03) at a table with bots, typed words reach the bots as talk; small talk reaches them as nothing", async () => {
     const { code, token } = await createBotGame("Asha", 4); await startGame(code, token);
     chatLimit.gapMs = 0;
-    const r = await row(code), me = r.lobby.findIndex((p) => p.token === token);
+    const me = (await row(code)).lobby.findIndex((p) => p.token === token);
+    await turnTo(code, me);
+    const r = await row(code);
     const other = r.state!.players.find((p) => p.seat !== me)!;
     await chat(code, token, `${other.name} chor hai`);
     await chat(code, token, "good game everyone");
@@ -258,7 +274,11 @@ describe("announce (owner 2026-12-07)", () => {
   it("said to everyone about one player; a dropdown sentence tags the seat; bots hear it; a lie is allowed", async () => {
     const { code, token } = await createBotGame("Asha", 4); await startGame(code, token);
     chatLimit.gapMs = 0;
-    const r = await row(code), me = r.lobby.findIndex((p) => p.token === token);
+    const me = (await row(code)).lobby.findIndex((p) => p.token === token);
+    await turnTo(code, (me + 1) % 4);
+    await fails(announce(code, token, me, "I am Kisaan"), 409);
+    await turnTo(code, me);
+    const r = await row(code);
     const other = r.state!.players.find((p) => p.seat !== me)!;
     const name = other.name.replace(/\s*🤖/u, "");
     const role = r.state!.rolesInPlay.find((x) => x !== other.role)!; // a lie
@@ -293,6 +313,9 @@ describe("whisper (owner 2026-11-22: chat is for coordination and scheming)", ()
     const pair = people.flatMap((x) => people.filter((y) => y !== x && besideMe(r0.state!.players, seat(x)).includes(seat(y))).map((y) => [x, y]))[0];
     const [a, b] = pair, c = people.find((x) => !pair.includes(x))!;
     const r = r0;
+    await turnTo(code, seat(b));
+    await fails(whisper(code, a, seat(b), "not your turn"), 409); // (owner 2026-12-09) talk on your own turn
+    await turnTo(code, seat(a));
     await whisper(code, a, seat(b), "  I have the   Tunga Stone ");
     const words = async (t: string) => (await getState(code, t, 0)).view!.events.filter((e) => e.type === "whisper").map((e) => e.msg);
     expect(await words(a)).toEqual(["I have the Tunga Stone"]);
@@ -307,7 +330,9 @@ describe("whisper (owner 2026-11-22: chat is for coordination and scheming)", ()
     await whisper(code, a, bot, "I have the Tunga Stone");
     const toBot = (await row(code)).state!.events.findLast((e) => e.type === "whisper" && (e.data as { to?: number }).to === bot)!;
     expect((toBot.data as { talks?: unknown[] }).talks).toEqual([{ t: "stone", target: seat(a), has: true, which: "TUNGA_STONE" }]);
+    await turnTo(code, seat(c));
     await whisper(code, c, seat(a), "hi"); // not beside them: fine online
+    await turnTo(code, seat(a));
     await fails(whisper(code, a, seat(a), "hi"), 422); // chat is always with one other player (owner 2026-11-22)
     await fails(whisper(code, a, seat(b), "   "), 400);
   });
@@ -321,6 +346,7 @@ describe("whisper (owner 2026-11-22: chat is for coordination and scheming)", ()
     const r = await row(code);
     const seat = (t: string) => r.lobby.findIndex((p) => p.token === t);
     const bot = r.lobby.findIndex((p) => p.bot);
+    await turnTo(code, seat(a));
     await whisper(code, a, [seat(b), bot], "Om is lying, I am Teacher");
     const words = async (t: string) => (await getState(code, t, 0)).view!.events.filter((e) => e.type === "whisper").map((e) => e.msg);
     expect(await words(a)).toEqual(["Om is lying, I am Teacher"]);
@@ -338,6 +364,7 @@ describe("whisper (owner 2026-11-22: chat is for coordination and scheming)", ()
     await fails(whisper(code, a, [seat(b)], "hi"), 422);                                 // one other = a whisper
     await fails(whisper(code, a, [seat(b), seat(a)], "hi"), 422);                        // you don't count
     await fails(whisper(code, a, [seat(b), 99], "hi"), 422);                             // no such seat
+    await turnTo(code, seat(b));
     await whisper(code, b, [seat(a), bot], "ok");                                         // a member answers the same group
     expect(await words(a)).toEqual(["Om is lying, I am Teacher", "ok"]);
   });

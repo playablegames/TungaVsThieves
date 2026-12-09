@@ -9,7 +9,7 @@
 //   · everything else WEIGHS them (claims, accusations, ballots, Teer Kaman aims, Stone thefts), and that evidence fades
 // A bot reads ONLY what its seat may see: public events, events sent to it, its own hand and role card.
 import { next } from "./rng";
-import {
+import { canSpeak,
   type Action, type Ballot, type Card, canDalBadal, closeVoteNow, isStone, living, type Move, move, newGame, nextLiving, type Side,
   type State, type Talk, tkRoles, waitingOn, ask, tell,
 } from "./game";
@@ -1202,7 +1202,7 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
   const bots = s.players.map((p) => new Brain(p.seat, typeof skill === "function" ? skill(p.seat) : skill, talkyOf(p.name), s));
   for (const b of bots) {
     b.read(s, r);
-    if (next(r) < 0.3) s = move(s, b.seat, { kind: "say", talk: b.selfLine() });
+    if (next(r) < 0.3 && canSpeak(s, b.seat)) s = move(s, b.seat, { kind: "say", talk: b.selfLine() });
   }
   let steps = 0, turns = 0, lastBig = -1;
   while (s.phase.kind !== "over" && steps++ < 4000) {
@@ -1218,9 +1218,12 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
       b.read(s, r);
       b.hunch(s, r, fresh);
       if (EXP.includes("S")) b.scheme(s, r);
-      for (const a of b.asks.splice(0)) { const at = s; priv.push(() => ask(at, b.seat, a.to, a.card)); }
-      for (const w of b.tells.splice(0)) { const at = s; (desperate(s, b.seat) ? urgent : priv).push(() => tell(at, b.seat, w.to, w.talk)); }
-      for (const t of b.out.splice(0).filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) });
+      // (owner 2026-12-09) only who may talk now talks (canSpeak); the rest is dropped, exactly as the server
+      const asks = b.asks.splice(0), tells = b.tells.splice(0), outs = b.out.splice(0);
+      if (!canSpeak(s, b.seat)) continue;
+      for (const a of asks) { const at = s; priv.push(() => ask(at, b.seat, a.to, a.card)); }
+      for (const w of tells) { const at = s; (desperate(s, b.seat) ? urgent : priv).push(() => tell(at, b.seat, w.to, w.talk)); }
+      for (const t of outs.filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) });
     }
     if (priv.length) { try { s = priv[Math.floor(next(r) * priv.length)](); } catch { /* seats moved */ } }
     for (const w of urgent.splice(0, 2)) { if (s.phase.kind === "over") break; try { s = w(); } catch { /* seats moved */ } } // desperate: they whisper too

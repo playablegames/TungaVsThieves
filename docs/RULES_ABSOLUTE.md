@@ -75,7 +75,7 @@ of turn, never during a vote or a Teer Kaman. Team sizes per 1.2 (owner 2026-11-
 | 5.6 | The extra vote can be used in **a Faisla vote OR the final vote — the holder chooses (a tick box: "Use my extra vote here", their vote counts 2). Used once, then it is gone for good.** | owner Q18 |
 | 5.7 | **Instant win**: if every thief is out the village wins at once; if every villager is out the thieves win at once (no final vote). Sides are counted AFTER any Dal Badal shuffle. | owner |
 | 5.9 | **Roles stay secret even after going out.** Teer Kaman: the target shows their role card to the SHOOTER ONLY (hit or miss), then the result HIT/MISS is announced — never the role. Faisla: the out player's role is not shown. An out thief keeps their secret and can keep poisoning the game to the end. | owner 2026-11-17 |
-| 5.8 | **Out players CAN**: talk and react freely, any time (claims, accusations, reports, lies) · give their extra vote once, as they go out. **Out players CANNOT**: hold cards, take turns, play or pass cards, vote, use Dal Badal, receive the extra vote, or be picked by any card. The pile always skips them. | owner Q19 + 2026-11-17 |
+| 5.8 | **Out players CAN**: talk during a Faisla / final vote (see 7.1) · give their extra vote once, as they go out. **Out players CANNOT**: hold cards, take turns, play or pass cards, vote, use Dal Badal, receive the extra vote, or be picked by any card. The pile always skips them. | owner Q19 + 2026-11-17 |
 
 ## 6. The end
 
@@ -89,3 +89,9 @@ of turn, never during a vote or a Teer Kaman. Team sizes per 1.2 (owner 2026-11-
 
 ## Dropped from the old code (not in the approved pages)
 Surrender step · open debate before votes · Dal Badal as a shield / out of turn · Bhukamp both ways · 13–30 players.
+
+## 7. Talking (online)
+
+| # | Rule | Source |
+|---|---|---|
+| 7.1 | **Talk on your own turn only** (say out loud, announce, whisper, chat). Your turn = your turn, the pass that ends it, and your Bhukamp. **A Faisla / final vote: everyone talks, out players too. A Teer Kaman aim: every living player may talk before the shot (3.7).** Any other time: read only ("Talk on your turn"). Bots follow the same rule. Words said out loud open in the centre of the table for everyone; a whisper opens there only for the player it is for, the rest see that it happened. Balance 300 games before → after: 5p 80→76, 6p 59→58, 8p 55→51, 10p 50→55, 12p 60→54. | owner 2026-12-09 |

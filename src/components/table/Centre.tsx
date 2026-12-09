@@ -1,7 +1,7 @@
 // THE CENTRE PANEL (owner 2026-11-19): whose turn it is, and what just happened — announcements and results only.
 // Never the draw deck or the pile.
 import type { TableView } from "@/server/game";
-import { BOX_TOP, W } from "./layout";
+import { BOX_TOP, HAND_TOP, W } from "./layout";
 import { CARD } from "@/lib/cards";
 import type { Card } from "@/rules/game";
 
@@ -114,7 +114,25 @@ function EndCentre({ view }: { view: View }) {
   );
 }
 
-export function Centre({ view, onRoles, now = null }: { view: View; onRoles?: () => void; now?: number | null }) {
+export interface Words { who: string; text: string; kind: "say" | "whisper" | "seen"; key: number }
+
+/** (owner 2026-12-09) the newest words open in the centre, just above the box */
+function WordsLine({ w }: { w: Words }) {
+  const style = w.kind === "say" ? { background: "#fff7e0", color: "#2a1404" }
+    : w.kind === "whisper" ? { background: "#2d1f4a", color: "#f2ecff", boxShadow: "inset 0 0 0 1.5px #cbb8ff" }
+    : { background: "rgba(2,18,48,.92)", color: "#ffe7a6cc", boxShadow: "inset 0 0 0 1px rgba(247,187,31,.45)" };
+  return (
+    <div className="pointer-events-none absolute z-[3] flex w-[260px] -translate-x-1/2 justify-center" style={{ left: W / 2, bottom: HAND_TOP - BOX_TOP + 8 }}>
+      <p key={w.key} className="tt-pop relative line-clamp-3 rounded-2xl px-3 py-1.5 text-center text-[14.5px] font-semibold leading-snug shadow-[0_8px_18px_rgba(0,0,0,.6)]" style={style}>
+        {w.kind === "seen" ? <span className="italic">{w.text}</span>
+          : <><b className={w.kind === "say" ? "text-[#8a4a08]" : "text-[#cbb8ff]"}>{w.who}{w.kind === "whisper" ? " whispers to you" : ""}:</b> {w.text}</>}
+        <span className="absolute -bottom-[5px] left-[calc(50%-5px)] size-[10px] rotate-45" style={{ background: style.background }} />
+      </p>
+    </div>
+  );
+}
+
+export function Centre({ view, onRoles, now = null, words = null }: { view: View; onRoles?: () => void; now?: number | null; words?: Words | null }) {
   if (now !== null) for (const e of view.events) if (BIG.has(e.type) && !SEEN.has(e.n)) SEEN.set(e.n, now);
   if (view.phase.kind === "over") return <EndCentre view={view} />;
   const names = view.players.map((p) => p.name);
@@ -123,7 +141,9 @@ export function Centre({ view, onRoles, now = null }: { view: View; onRoles?: ()
   // long names shrink so the line never wraps (names max 12 + "'S TURN")
   const size = n.big.length > 17 ? "text-[13px]" : n.big.length > 13 ? "text-[15px]" : "text-[17px]";
   return (
-    // (owner 2026-12-08) below the altar's hollows: the altar and its empty hollows stay in sight above it
+    <>
+    {words && <WordsLine w={words} />}
+    {/* (owner 2026-12-08) below the altar's hollows: the altar and its empty hollows stay in sight above it */}
     <div className="absolute z-[2] flex h-[152px] w-[204px] flex-col rounded-[14px] px-3 pb-2.5 pt-[9px] text-center shadow-[inset_0_0_0_1px_rgba(247,187,31,.55),0_10px_24px_rgba(0,0,0,.55)]"
       style={{ left: W / 2, top: BOX_TOP, transform: "translateX(-50%)", background: "linear-gradient(rgba(12,44,107,.94), rgba(2,18,48,.96))" }} role="status" aria-live="polite"
       onClick={onRoles}>
@@ -149,5 +169,6 @@ export function Centre({ view, onRoles, now = null }: { view: View; onRoles?: ()
       </p>
       {n.hint && <p className="mt-0.5 text-[11px] leading-tight text-[#ffe7a6cc]">{n.hint}</p>}
     </div>
+    </>
   );
 }

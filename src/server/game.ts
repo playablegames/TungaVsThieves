@@ -14,7 +14,7 @@ import { NAME_MAX } from "@/lib/names";
 import { SPOT_MS, ROUND_MS, spotFor } from "@/components/table/spot";
 import { readWords, wordsContext } from "@/rules/words";
 import { cleanText } from "@/lib/chatText";
-import { ACTIONS, closeVoteNow, move, newGame, RuleError, TABLE, tell, timeoutMove, view, waitingOn, type Move, type State } from "@/rules/game";
+import { canSpeak, ACTIONS, closeVoteNow, move, newGame, RuleError, TABLE, tell, timeoutMove, view, waitingOn, type Move, type State } from "@/rules/game";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -38,6 +38,8 @@ export const VOTE_QUIET_MS = 5000;
 /** [1.1] online tables seat 4-12 */
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 12;
+/** (owner 2026-12-09) people talk on their own turn only — see canSpeak */
+export const TALK_ON_TURN = "Talk on your turn";
 /** every phone opens on the village intro (IntroLayer: 6 beats of INTRO_BEATS); the first clock waits for it */
 export const INTRO_MS = 7_000;
 /** a human who times out this many decisions in a row gets a stand-in that plays safe (pass, no vote) */
@@ -559,6 +561,7 @@ export async function chat(code: string, token: string | null, text: unknown) {
   const at = seatOf(row, token);
   const t = cleanText(text); // (owner 2026-12-05) text only, 80 letters
   if (!t) throw new HttpError(400, "Empty message");
+  if (row.state && row.state.phase.kind !== "over" && !canSpeak(row.state, at)) throw new HttpError(409, TALK_ON_TURN);
   const key = `${row.code}:${at}`, now = Date.now();
   if (now - (lastChat.get(key) ?? 0) < chatLimit.gapMs) throw new HttpError(429, "Slow down — one message every 2 seconds");
   lastChat.set(key, now);
@@ -594,6 +597,7 @@ export async function announce(code: string, token: string | null, about: unknow
     if (!s || s.phase.kind === "over") throw new HttpError(409, "The game isn't on");
     const at = seatOf(row, token), target = Number(about);
     if (!Number.isInteger(target) || !s.players[target]) throw new HttpError(422, "Pick a player");
+    if (!canSpeak(s, at)) throw new HttpError(409, TALK_ON_TURN);
     const key = `${row.code}:${at}`, now = Date.now();
     if (now - (lastChat.get(key) ?? 0) < chatLimit.gapMs) throw new HttpError(429, "Slow down — one message every 2 seconds");
     lastChat.set(key, now);
@@ -617,6 +621,7 @@ export async function whisper(code: string, token: string | null, to: unknown, t
     const s = row.state;
     if (!s || s.phase.kind === "over") throw new HttpError(409, "The game isn't on");
     const at = seatOf(row, token), seat = Number(to);
+    if (!canSpeak(s, at)) throw new HttpError(409, TALK_ON_TURN);
     const key = `${row.code}:${at}`, now = Date.now();
     if (now - (lastChat.get(key) ?? 0) < chatLimit.gapMs) throw new HttpError(429, "Slow down — one message every 2 seconds");
     lastChat.set(key, now);

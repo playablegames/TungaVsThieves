@@ -547,6 +547,23 @@ export function move(s: State, seat: number, m: Move): State {
   return m.kind === "gift" ? gift(s, seat, m.to) : apply(s, seat, m);
 }
 
+/** WHO MAY TALK NOW (owner 2026-12-09: "people should speak and say on their own turn only"). Your turn (and the pass
+ *  that ends it, and your Bhukamp) = only you. A Faisla / final vote = everyone, out players too (it is the table's
+ *  moment). A Teer Kaman aim = every living player (rule 3.7: the table may talk before the shot). Anything else: nobody. */
+export function canSpeak(s: State, seat: number): boolean {
+  const ph = s.phase, me = s.players[seat];
+  if (!me || ph.kind === "over") return false;
+  if (ph.kind === "vote") return true;
+  if (!me.alive) return false;
+  switch (ph.kind) {
+    case "turn": case "pass": return ph.seat === seat;
+    case "aim": return true;
+    case "bhukamp": return ph.actor === seat;
+    default: return false;
+  }
+}
+const mustSpeak = (s: State, seat: number) => { if (!canSpeak(s, seat)) throw new RuleError("Talk on your turn"); };
+
 /** ASKING FOR A CARD (owner 2026-11-22: "asking for specific cards also must be modelled"): a private whisper "Pass me
  *  Kundli" to one player — the two of them read it, the table only sees THAT they whispered. Nobody has to say yes:
  *  the pass stays the same 3 face-down cards [2.6]; the asked player only CHOOSES which. */
@@ -554,6 +571,7 @@ export function ask(state: State, from: number, to: number, card: Card): State {
   if (state.phase.kind === "over") throw new RuleError("The game is over");
   if (from === to) throw new RuleError("Ask another player");
   P(state, from); P(state, to);
+  mustSpeak(state, from);
   if (!besideMe(state.players, from).includes(to)) throw new RuleError("Whisper only to the player on your left or right");
   const s = clone(state);
   emit(s, [from, to], "whisper", `Pass me ${NAME[card]}.`, { seat: from, to, ask: card });
@@ -567,6 +585,7 @@ export function tell(state: State, from: number, to: number, talk: Talk): State 
   if (state.phase.kind === "over") throw new RuleError("The game is over");
   if (from === to) throw new RuleError("Tell another player");
   P(state, from); P(state, to);
+  mustSpeak(state, from);
   // (owner 2026-12-03) online: to any player, not only the one beside you
   if ("target" in talk) P(state, talk.target);
   const s = clone(state);
@@ -575,10 +594,11 @@ export function tell(state: State, from: number, to: number, talk: Talk): State 
   return s;
 }
 
-/** TALK: anyone (out players too), any time until the game is over. Checked for shape, never for truth. */
+/** TALK: on your own turn (canSpeak, owner 2026-12-09). Checked for shape, never for truth. */
 export function say(state: State, seat: number, talk: Talk): State {
   if (state.phase.kind === "over") throw new RuleError("The game is over");
   P(state, seat);
+  mustSpeak(state, seat);
   if ("target" in talk) P(state, talk.target);
   const s = clone(state);
   emit(s, "all", "say", `${P(s, seat).name}: ${talkText(s, seat, talk)}`, { seat, talk });

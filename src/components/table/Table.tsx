@@ -63,8 +63,10 @@ const HEARD = new Map<string, number>();
 const SAY_MS = 6000; // (owner 2026-12-08) how long an out-loud bubble stays on the seat
 const CHAT_EVENTS = new Set(["say", "chat", "whisper", "whisper_seen", "heard"]);
 
-export function Table({ view, deadline, now, total = 20, onMove, initialOpen = null, voice = null, bots = [], onWhisper, onTell, onChat, onAnnounce, initialBox = null }: {
+export function Table({ intro = true, view, deadline, now, total = 20, onMove, initialOpen = null, voice = null, bots = [], onWhisper, onTell, onChat, onAnnounce, initialBox = null }: {
   view: TableView; deadline: number | null; now: () => number; total?: number; onMove: (m: Move) => void;
+  /** dev previews: false = no village intro */
+  intro?: boolean;
   /** the bots' seats (they get tags, not chat) */
   bots?: number[];
   /** dev preview only: start with this seat's box open */
@@ -232,6 +234,27 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
     const text = (e.type === "announce" || i < 0 ? e.msg : e.msg.slice(i + 1)).replace(/\s*🤖/gu, "").trim();
     saying[d.seat] = { text, key: e.n };
   }
+  // (owner 2026-12-09 "if someone whispered then it should come in the center, if someone said something it should open
+  // in the center") the newest words, in the middle of the table: said out loud = for everyone; a whisper TO YOU = its
+  // words; someone else's whisper = only that they whispered
+  const words = (() => {
+    let w: { who: string; text: string; kind: "say" | "whisper" | "seen"; key: number } | null = null;
+    for (const e of view.events) {
+      if (e.n <= openedAt || t === null) continue;
+      const d = (e.data ?? {}) as { seat?: number; to?: number; group?: number[] };
+      if (typeof d.seat !== "number" || d.seat === you) continue;
+      const k = `${e.n}:c`;
+      if (!HEARD.has(k)) HEARD.set(k, t);
+      if (t - HEARD.get(k)! >= SAY_MS) continue;
+      const who = view.players[d.seat]?.name.replace(/\s*🤖/u, "") ?? "";
+      if (e.type === "announce" || e.type === "say" || e.type === "chat") {
+        const i = e.msg.indexOf(":");
+        w = { who, text: (e.type === "announce" || i < 0 ? e.msg : e.msg.slice(i + 1)).replace(/\s*🤖/gu, "").trim(), kind: "say", key: e.n };
+      } else if (e.type === "whisper" && (d.to === you || d.group?.includes(you))) w = { who, text: e.msg, kind: "whisper", key: e.n };
+      else if (e.type === "whisper_seen" && d.to !== you && !d.group?.includes(you)) w = { who, text: e.msg.replace(/\.$/, ""), kind: "seen", key: e.n };
+    }
+    return w;
+  })();
   // (owner 2026-12-05) unread per chat (a person, a group, everyone); the seat shows its person's count; opening clears it
   const unreadBy = unreadCounts(view, readTo, openedAt, chatWith);
   // the number on a SEAT counts words only (whispers, claims); moves light the bubbles below, not every seat
@@ -263,6 +286,17 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
     return q && !skipped.includes(q.n) ? q : null;
   })();
   const chatPerson = chatWith !== null ? personOf(chatWith) : null;
+  // (owner 2026-12-09 "people should speak and say on their own turn only") the same rule as canSpeak on the server
+  const mayTalk = (() => {
+    const ph = view.phase;
+    if (ph.kind === "over") return false;
+    if (ph.kind === "vote") return true;
+    if (!me?.alive) return false;
+    if (ph.kind === "turn" || ph.kind === "pass") return ph.seat === you;
+    if (ph.kind === "aim") return true;
+    if (ph.kind === "bhukamp") return ph.actor === you;
+    return false;
+  })();
   // (owner 2026-12-06: chat lives in bubbles only) a question put to you, out loud or whispered, waits in the asker's chat
   const preset = asked && asked.from === chatPerson ? asked.what : null;
   const lift = useKeyboardLift(scale);
@@ -305,8 +339,8 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         </div>
 
         <Altar view={view} />
-        {!chatShown && <Centre view={view} now={t} onRoles={() => { play("tap"); setRolesOpen(true); }} />}
-        <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} thinking={spot ? null : thinking} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims} saying={saying}
+        {!chatShown && <Centre view={view} now={t} words={words} onRoles={() => { play("tap"); setRolesOpen(true); }} />}
+        <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} thinking={spot ? null : thinking} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims} saying={saying} bubbles={false}
           onSeat={!open && !giving && up.length === 0 ? (s) => { // (owner 2026-12-07) seats stay tappable in a vote: announce from there
             play("tap");
             // making a group: a tap adds or removes a living player
@@ -407,7 +441,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
           const self = box === you, over = view.phase.kind === "over";
           const canTalk = !over; // (owner 2026-12-07) out players chat and announce too
           return (
-            <ProfileBox view={view} seat={box} unread={self ? 0 : unread[box] ?? 0} onClose={() => setBox(null)}
+            <ProfileBox view={view} seat={box} unread={self ? 0 : unread[box] ?? 0} onClose={() => setBox(null)} later={!over && !mayTalk}
               onChat={self ? null : () => openChat(personKey(box), "chat")}
               onAnnounce={canTalk && onAnnounce ? () => openChat(self ? SELF : personKey(box), "announce") : null}
               onGroup={null /* (owner 2026-12-08) groups removed */}
@@ -420,12 +454,12 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
           const living = membersOf(k).filter((x) => x !== you && view.players[x]?.alive);
           const loud = chatMode === "announce";
           // (owner 2026-12-07 "out players can chat and speak") nobody is read-only until the game is over
-          const send = loud ? (onAnnounce && p !== null && view.phase.kind !== "over" ? (x: string) => onAnnounce(p, x) : null)
+          const send = !mayTalk ? null : loud ? (onAnnounce && p !== null && view.phase.kind !== "over" ? (x: string) => onAnnounce(p, x) : null)
             : !onWhisper || view.phase.kind === "over" ? null
             : p !== null && p !== you ? (x: string) => onWhisper(p, x)
             : living.length || membersOf(k).length > 1 ? (x: string) => onWhisper(membersOf(k).filter((y) => y !== you), x) : null;
           return (
-            <ChatPanel key={`${k}:${chatMode}`} view={view} chat={k} mode={chatMode} top={chatTop} lift={lift} frame={{ left: CHAT.left, width: CHAT.width, height: CHAT.height }}
+            <ChatPanel key={`${k}:${chatMode}`} view={view} chat={k} mode={chatMode} top={chatTop} lift={lift} closed={view.phase.kind !== "over" && !mayTalk ? "Talk on your turn" : null} frame={{ left: CHAT.left, width: CHAT.width, height: CHAT.height }}
               ask={!loud && preset ? (preset === "role" ? "They ask: what is your role?" : "They ask: do you have a Stone?") : null}
               onSend={send} draft={drafts[`${k}:${chatMode}`] ?? ""} setDraft={(x) => setDrafts((d) => ({ ...d, [`${k}:${chatMode}`]: x }))}
               onMore={voice && p !== null && p !== you && !bots.includes(p) ? () => { setWho(p); openChat(null); } : null}
@@ -439,7 +473,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         {/* the moment on the table (owner 2026-12-06: no films — the card flies between the lit players) */}
         {/* your private result (Kundli, Talashi, Hera Pheri, Teer Kaman, Bhukamp), after its film — owner 2026-11-22 */}
         <SecretLayer view={view} hold={rolesOpen || chatShown} />
-        <IntroLayer view={view} />
+        {intro && <IntroLayer view={view} />}
         {settings && <SettingsSheet onClose={() => setSettings(false)} />}
 
       </div>

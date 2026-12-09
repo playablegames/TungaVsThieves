@@ -22,7 +22,7 @@ const CHIP: Record<Move_["kind"], { background: string; color: string; boxShadow
 
 export interface SeatInfo { seat: number; name: string; alive: boolean; cards?: number; role?: string | null; hand?: string[] | null }
 
-export function Seats({ clock = null, spot = null, lit = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, thinking = null, saying = {}, notes = {}, whispering = [], unread = {}, claims = {} }: {
+export function Seats({ clock = null, spot = null, lit = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, thinking = null, saying = {}, bubbles = true, notes = {}, whispering = [], unread = {}, claims = {} }: {
   players: SeatInfo[]; you: number; myRole: string | null; active: number[];
   /** (owner 2026-12-06) a moment on the table: these seats glow, everyone else dims */
   spot?: number[] | null;
@@ -44,6 +44,8 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
   doing?: Record<number, Move_>;
   /** (owner 2026-12-09) whose turn it is and still deciding: a "thinking…" bubble */
   thinking?: number | null;
+  /** (owner 2026-12-09) the words now open in the centre: false = the speaker only lights up, no bubble on the seat */
+  bubbles?: boolean;
   /** what they just said (bots' talk and typed talk), for a few seconds */
   saying?: Record<number, { text: string; key: number }>;
   /** players you muted for yourself (a small slashed speaker) */
@@ -128,7 +130,7 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                   aria-label={`${votes[p.seat]} votes`}>{votes[p.seat]}</span>
               )}
             </div>
-            {thinking === p.seat && !me && !saying[p.seat] && (
+            {thinking === p.seat && !me && !(bubbles && saying[p.seat]) && (
               <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-[6] -translate-x-1/2" aria-label={`${p.name} is thinking`}>
                 <div className="tt-pop relative flex items-center gap-1 rounded-2xl bg-[#fff7e0] px-2.5 py-1 text-[12.5px] font-semibold italic text-[#5a3a14] shadow-[0_6px_14px_rgba(0,0,0,.55)]">
                   thinking<span className="tt-dots" aria-hidden><i>.</i><i>.</i><i>.</i></span>
@@ -136,7 +138,7 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                 </div>
               </div>
             )}
-            {saying[p.seat] && (
+            {bubbles && saying[p.seat] && (
               // the bubble keeps inside the screen: pinned to the seat's left or right edge near the sides
               // (owner 2026-12-08) big enough to read at a glance, a tail pointing at the speaker
               <div className="pointer-events-none absolute bottom-[calc(100%+8px)] z-[6] w-max max-w-[170px]"

@@ -4,7 +4,7 @@
 // What a bot already said is read back from the log, so a rebuilt bot never says the same hunch twice.
 import { Brain, decide, desperate, reconsider, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
 import { next } from "@/rules/rng";
-import { ask, move, tell, type Move, type State, type Talk } from "@/rules/game";
+import { ask, canSpeak, move, tell, type Move, type State, type Talk } from "@/rules/game";
 
 /** how many lines one bot may say in one go — nobody blabbers (SITUATIONS.md) */
 const MAX_LINES = 2;
@@ -68,9 +68,13 @@ export class BotTable {
       const b = this.brain(bot.seat, s);
       b.hunch(s, this.r, bigMoment(s));
       b.scheme(s, this.r);
-      for (const a of b.asks.splice(0)) { const at = s; priv.push(() => ask(at, bot.seat, a.to, a.card)); }
-      for (const w of b.tells.splice(0)) { const at = s; (desperate(s, bot.seat) ? urgent : priv).push(() => tell(at, bot.seat, w.to, w.talk)); }
-      for (const t of b.out.splice(0).filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) });
+      // (owner 2026-12-09) a bot talks only when it may (canSpeak); what it wanted to say off its turn is dropped
+      const may = canSpeak(s, bot.seat);
+      const asks = b.asks.splice(0), tells = b.tells.splice(0), out = b.out.splice(0);
+      if (!may) continue;
+      for (const a of asks) { const at = s; priv.push(() => ask(at, bot.seat, a.to, a.card)); }
+      for (const w of tells) { const at = s; (desperate(s, bot.seat) ? urgent : priv).push(() => tell(at, bot.seat, w.to, w.talk)); }
+      for (const t of out.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) });
     }
     if (priv.length && s.phase.kind !== "over") {
       const pick = priv[Math.floor(next(this.r) * priv.length)];
@@ -105,7 +109,7 @@ export class BotTable {
   opening(s: State): State {
     for (const bot of this.bots) {
       const b = this.brain(bot.seat, s);
-      if (next(this.r) < 0.3) s = move(s, bot.seat, { kind: "say", talk: claimFor(b, s) });
+      if (next(this.r) < 0.3 && canSpeak(s, bot.seat)) s = move(s, bot.seat, { kind: "say", talk: claimFor(b, s) });
     }
     return s;
   }

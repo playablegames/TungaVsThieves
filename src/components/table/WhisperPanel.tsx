@@ -273,10 +273,12 @@ export function ChatBubbles({ view, keys, unread, onOpen }: {
 }
 
 /** ONE CHAT, WhatsApp style. `top` = where the shrunk table ends; `lift` = the keyboard */
-export function ChatPanel({ view, chat, mode, top, lift, frame = null, onSend, onClose, onMore = null, onGroup = null, ask = null, draft, setDraft }: {
+export function ChatPanel({ view, chat, mode, top, lift, frame = null, closed = null, onSend, onClose, onMore = null, onGroup = null, ask = null, draft, setDraft }: {
   view: TableView; chat: ChatKey; mode: "chat" | "announce"; top: number; lift: number;
   /** (owner 2026-12-09) the chat sits in the centre of the round table, in this box (no frame: full width from `top`) */
   frame?: { left: number; width: number; height: number } | null;
+  /** why you can't send now (owner 2026-12-09: "Talk on your turn") */
+  closed?: string | null;
   /** null = you can't send here (out of the game, or they are) */
   onSend: ((text: string) => Promise<boolean>) | null;
   onClose: () => void;
@@ -295,7 +297,7 @@ export function ChatPanel({ view, chat, mode, top, lift, frame = null, onSend, o
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [last, lift, top]);
   const loud = mode === "announce";
   const title = chatTitle(view, chat);
-  const hint = !onSend ? "Out of the game — read only" : loud ? "Tell everyone…" : group ? "Message the group" : frame ? `To ${title}…` : `Message ${title}…`;
+  const hint = !onSend ? closed ?? "Out of the game — read only" : loud ? "Tell everyone…" : group ? "Message the group" : frame ? `To ${title}…` : `Message ${title}…`;
   const typing = lift > 0;
   const roles = [...new Set(view.rolesInPlay)];
   const self = person === you;
