@@ -220,8 +220,8 @@ describe("3 · action cards", () => {
     for (const p of living(t)) picks[p.seat] = p.seat === me ? "DAL_BADAL" : p.hand[0];
     for (const p of living(t)) t = move(t, p.seat, { kind: "bhukamp", card: picks[p.seat] });
     // the Dal Badal went to the player on the right (prevLiving), not the next one
-    expect(t.events.some((e) => e.type === "gave" && e.to.includes(me) && (e.data as { to: number }).to === prevLiving(s, me))).toBe(true);
-    expect(t.events.some((e) => e.type === "bhukamp_got" && e.to.includes(prevLiving(s, me)) && (e.data as { from: number }).from === me)).toBe(true);
+    expect(t.events.some((e) => e.type === "gave" && e.to !== "all" && e.to.includes(me) && (e.data as { to: number }).to === prevLiving(s, me))).toBe(true);
+    expect(t.events.some((e) => e.type === "bhukamp_got" && e.to !== "all" && e.to.includes(prevLiving(s, me)) && (e.data as { from: number }).from === me)).toBe(true);
     expect(t.events.find((e) => e.type === "bhukamp_done")!.msg).toContain("right");
     // no side given (an old phone): to the left, as before
     const u = move(s, me, { kind: "play", card: "BHUKAMP" });

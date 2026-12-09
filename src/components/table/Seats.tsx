@@ -2,7 +2,7 @@
 // name plate (no card count — owner 2026-11-20); whoever is up glows gold. YOUR seat shows your own role card face-up.
 // No piles or Stones are ever shown — the pile passes player to player clockwise and the Stones pass secretly.
 /* eslint-disable @next/next/no-img-element */
-import { CARD_BACK, CardIcon, roleArt } from "@/components/CardIcon";
+import { CardIcon, ROLE_BACK, roleArt } from "@/components/CardIcon";
 import type { Card } from "@/rules/game";
 import { isThiefRole, type Note } from "./knowledge";
 import { W, seatSpot } from "./layout";
@@ -98,7 +98,7 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                   <span className="relative">{Math.ceil(clock.left)}</span>
                 </span>
               )}
-              <img src={face ?? CARD_BACK} alt={me && myRole ? `You are ${myRole}` : ""} draggable={false}
+              <img src={face ?? ROLE_BACK} alt={me && myRole ? `You are ${myRole}` : ""} draggable={false}
                 className="relative h-[86px] w-[60px] rounded-[6px] object-cover" style={{ boxShadow: `${ring}, 0 8px 16px rgba(0,0,0,.6)` }} />
               {muted.includes(p.seat) && (
                 <span className="absolute -bottom-1 -left-[9px] grid size-[22px] place-items-center rounded-full bg-[#021230] text-[#ffe7a6] shadow-[0_0_0_1.5px_rgba(247,187,31,.6)]" aria-label={`${p.name} is muted for you`}>

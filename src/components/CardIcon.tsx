@@ -79,6 +79,8 @@ export function CardTitle({ c, name, className = "" }: { c: Card; name: string; 
 const ROLE_ART = new Set(["kisaan", "sarpanch", "baba", "teacher", "police", "doctor", "nri", "deewani", "chor", "lootera", "gunda", "daku"]);
 export const roleArt = (role: string | null | undefined) => (role && ROLE_ART.has(role.toLowerCase()) ? `/art/roles/${role.toLowerCase()}.webp` : null);
 export const CARD_BACK = "/art/cards/back.webp";
+/** (owner 2026-12-09 "players are denoted by role card") the back of a ROLE card: every hidden seat */
+export const ROLE_BACK = "/art/cards/role-back.webp";
 
 /** the gold flourish in each corner of a card (reference: filigree corners) */
 export function Corners() {
