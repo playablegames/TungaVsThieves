@@ -77,6 +77,14 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     ]);
     expect(seatClaims(g)).toEqual({ 2: ["Kisaan", "Daku", "Tunga"], 3: ["Teacher", "No Stone"] });
   });
+  it("(owner 2026-12-09) a Teer Kaman result stays as a tag on the target; a role and a Stone announced together both tag", () => {
+    const g = view([
+      ev(1, "teer_kaman", "Golu shoots at Tinku as Chor or Daku: MISS.", { seat: 3, target: 1, hit: false, roles: ["Chor", "Daku"] }),
+      ev(2, "teer_kaman", "Tinku shoots at Shyam as Kisaan: HIT.", { seat: 1, target: 2, hit: true, roles: ["Kisaan"] }),
+      ev(3, "announce", "I am Baba. I have the Tunga Stone", { seat: 0, about: 0, tag: { role: "Baba", stone: "TUNGA" } }),
+    ]);
+    expect(seatClaims(g)).toEqual({ 0: ["Baba", "Tunga"], 1: ["Not Chor/Daku"], 2: ["=Kisaan"] }); // "=" = confirmed (a hit)
+  });
   it("your own file: what you announced", () => {
     const g = view([ev(1, "announce", "I am Kisaan", { seat: 0, about: 0, tag: { role: "Kisaan" } })]);
     expect(chatLines(g, SELF).map((l) => `${l.lead} ${l.text}`)).toEqual(["You say: I am Kisaan"]);

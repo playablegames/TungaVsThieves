@@ -13,6 +13,7 @@
 //   ?ask=role     the player after you asks your role out loud (&priv=1 by whisper; ask=stone: your Stones)
 //   ?chat=1       sample chat: whispers to you, a group, table talk (your own messages are added as you send)
 //   ?phase=end      a whole bot game played out (&seed=5): the real end story (What happened)
+//   ?coach=1      the coach on, at a bot table (strategy tips); set before load: localStorage tunga:coach=on
 //   ?phase=lobby  the waiting room (n seated, you host) — preview only, nothing is sent
 //   ?moment=tk|tkhit|dal  a Teer Kaman miss / hit, or a Dal Badal, 2.5 s after opening
 //   ?intro=1      play the village intro (off by default in dev)
@@ -112,14 +113,14 @@ export default function DevTable() {
   const demo = q.get("vote");
   const [tally, setTally] = useState<TableView["events"][number] | null>(null);
   useEffect(() => {
-    if (demo !== "out" && demo !== "tie") return;
+    if (demo !== "out" && demo !== "tie" && demo !== "me") return;
     const id = setTimeout(() => {
       // everyone votes; "out": most go to the seat after you; "tie": split two ways
       const ballots: Record<number, { for: number }> = {}, count: Record<number, number> = {};
-      const A = (start.you + 1) % n, B = (start.you + 3) % n;
+      const A = demo === "me" ? start.you : (start.you + 1) % n, B = (start.you + 3) % n; // ?vote=me: you are voted out
       let k = 0;
       for (let v = 0; v < n; v++) {
-        const to = v === A ? (demo === "out" ? (A + 1) % n : B) : v === B ? A : demo === "out" ? A : k++ % 2 === 0 ? A : B;
+        const to = v === A ? (demo !== "tie" ? (A + 1) % n : B) : v === B ? A : demo !== "tie" ? A : k++ % 2 === 0 ? A : B;
         ballots[v] = { for: to }; count[to] = (count[to] ?? 0) + 1;
       }
       setTally({ n: 100000, to: "all", type: "tally", msg: "The votes are in.", data: { tally: count, ballots } });
@@ -184,6 +185,10 @@ export default function DevTable() {
       { n: 95304, to: "all", type: "whisper_seen", msg: `${nm(A)} whispers to ${nm(B)}.`, data: { seat: A, to: B } },
       { n: 95305, to: "all", type: "pass", msg: `${nm(B)} passes 3 cards face down.`, data: { seat: B } },
       { n: 95306, to: "all", type: "play", msg: `${nm(D)} plays HERA PHERI on ${nm(C)}.`, data: { seat: D, target: C, card: "HERA_PHERI" } },
+      { n: 95307, to: "all", type: "announce", msg: "I am Baba. I have the Tunga Stone", data: { seat: start.you, about: start.you, tag: { role: "Baba", stone: "TUNGA" } } },
+      { n: 95308, to: "all", type: "play", msg: `${nm(B)} plays TEER KAMAN on ${nm(D)}.`, data: { seat: B, target: D, card: "TEER_KAMAN" } },
+      { n: 95309, to: "all", type: "teer_kaman", msg: `${nm(B)} shoots at ${nm(D)} as Chor or Daku: MISS.`, data: { seat: B, target: D, hit: false, roles: ["Chor", "Daku"] } },
+      { n: 95310, to: "all", type: "teer_kaman", msg: `${nm(D)} shoots at ${nm(C)} as Kisaan: HIT.`, data: { seat: D, target: C, hit: true, roles: ["Kisaan"] } },
     ] as TableView["events"]), 1500);
     return () => clearTimeout(id);
   }, [newsDemo, n, start]);
@@ -218,7 +223,7 @@ export default function DevTable() {
   const end = s.phase.kind === "over" ? <EndSheet view={view(s, start.you) as TableView} host hostName="" next={null} busy={false} error={null} onAgain={() => {}} onFollow={() => {}} /> : null;
   return (
     <>
-    <Table intro={q.get("intro") === "1"} view={withChat(tally ? { ...(view(s, start.you) as TableView), events: [...(view(s, start.you) as TableView).events, tally] } : view(s, start.you) as TableView)} deadline={deadline} now={now} initialOpen={open} initialBox={q.get("box") ? Number(q.get("box")) : null}
+    <Table bots={q.get("coach") ? start.s.players.map((p) => p.seat).filter((x) => x !== start.you) : []} intro={q.get("intro") === "1"} view={withChat(tally ? { ...(view(s, start.you) as TableView), events: [...(view(s, start.you) as TableView).events, tally] } : view(s, start.you) as TableView)} deadline={deadline} now={now} initialOpen={open} initialBox={q.get("box") ? Number(q.get("box")) : null}
       onWhisper={(to, text) => add({ to: "all", type: "whisper", msg: text, data: Array.isArray(to) ? { seat: start.you, group: [start.you, ...to].sort((x, y) => x - y) } : { seat: start.you, to } })}
       onAnnounce={async (about, text) => add({ to: "all", type: "announce", msg: text, data: { seat: start.you, about } })} onChat={(text) => add({ to: "all", type: "say", msg: `${start.s.players[start.you].name}: ${text}`, data: { seat: start.you } })} onTell={async (to, talk) => { try { setS((x) => tell(x, start.you, to, talk)); } catch (e) { alert((e as Error).message); } return true; }}
       onMove={(m) => { try { setS(move(s, start.you, m)); } catch (e) { alert((e as Error).message); } }} />

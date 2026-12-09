@@ -2,7 +2,7 @@
 // FAISLA RESULT on the table (owner 2026-11-20: open vote, the counts were already live on everyone's screen). When a
 // NEW "tally" event arrives: the most-voted card glows red, or — on a tie — "NOBODY IS OUT" shows in the courtyard.
 // ~2.5 s, then the table carries on ("X is out" comes from the out event). Roles are never shown. Old tallies stay quiet.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { TableView } from "@/server/game";
 import { CY, seatSpot } from "./layout";
 
@@ -18,19 +18,20 @@ export function readTally(e: TableView["events"][number]): Shown {
 }
 
 export function VoteResult({ view }: { view: TableView }) {
-  const seen = useRef<number | null>(null);
+  const [seen, setSeen] = useState<number | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const tally = view.events.findLast((e) => e.type === "tally");
   const tallyN = tally?.n ?? 0;
-
+  // (owner 2026-12-09 "red border after getting voted out was glitching") a NEW tally only, read during render: before,
+  // every server update re-ran an effect whose cleanup cancelled the timer — the red frame never left the screen (it
+  // only faded) and could flash again on a redraw
+  if (seen === null) setSeen(tallyN); // opening the table: old results stay quiet
+  else if (tally && tallyN > seen) { setSeen(tallyN); setShown(readTally(tally)); }
   useEffect(() => {
-    if (seen.current === null) { seen.current = tallyN; return; } // opening the table: old results stay quiet
-    if (!tally || tallyN <= seen.current) return;
-    seen.current = tallyN;
-    setShown(readTally(tally));
+    if (!shown) return;
     const id = setTimeout(() => setShown(null), HOLD + 500);
     return () => clearTimeout(id);
-  }, [tallyN, tally]);
+  }, [shown]);
 
   if (!shown) return null;
   const p = shown.out !== null ? seatSpot(shown.out, view.you, view.players.length) : null;

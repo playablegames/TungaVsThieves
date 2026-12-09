@@ -171,9 +171,14 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
             )}
             {(claims[p.seat] ?? []).filter((t) => me || t !== notes[p.seat]?.role).length > 0 && (
               // (owner 2026-12-08) a TAG only for what someone CLAIMED (true or a lie): the role name, faint and dashed
-              <div className="mt-0.5 flex max-w-[150px] flex-wrap justify-center gap-[2px]" style={dim}>
-                {(claims[p.seat] ?? []).filter((t) => me || t !== notes[p.seat]?.role).map((t) => (
-                  <span key={t} className="max-w-[136px] truncate rounded-full border border-dashed border-[#ffe7a68c] bg-[#021230d0] px-1.5 text-[10.5px] font-medium italic leading-[15px] text-[#ffe7a6cc]"
+              <div className="relative z-[1] mt-0.5 flex max-w-[150px] flex-wrap justify-center gap-[2px]">{/* (owner 2026-12-09) tags never dim: "the tag information must always be there" */}
+                {(claims[p.seat] ?? []).filter((t) => me || t !== notes[p.seat]?.role).map((t) => t.startsWith("=") ? (
+                  // (owner 2026-12-09) CONFIRMED (a Teer Kaman hit): solid, red for thieves, gold for villagers
+                  <span key={t} className="max-w-[136px] truncate rounded-full px-1.5 text-[11px] font-bold leading-[16px]"
+                    style={t.slice(1).split("/").some(isThiefRole) ? { background: "#e8434b", color: "#fff" } : { background: "#f7bb1f", color: "#2a1404" }}
+                    aria-label={`Confirmed: ${t.slice(1)}`}>✓ {t.slice(1)}</span>
+                ) : (
+                  <span key={t} className="max-w-[136px] truncate rounded-full border border-dashed border-[#ffe7a6b0] bg-[#021230eb] px-1.5 text-[11px] font-semibold italic leading-[16px] text-[#ffe7a6]"
                     aria-label={`Claimed: ${t}`}>{t}</span>
                 ))}
               </div>

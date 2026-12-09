@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { musicOn, setMusic } from "@/lib/music";
 import { play, setSound, soundOn } from "@/lib/sfx";
+import { coachPref, setCoachPrefLive } from "@/lib/coach";
 
 export function GearButton({ onTap }: { onTap: () => void }) {
   return (
@@ -20,6 +21,7 @@ export function GearButton({ onTap }: { onTap: () => void }) {
 export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [music, setM] = useState(musicOn);
   const [sound, setS] = useState(soundOn);
+  const [coach, setC] = useState(() => coachPref() === "on");
   const row = (label: string, on: boolean, flip: () => void) => (
     <button onClick={flip} role="switch" aria-checked={on}
       className="flex h-14 w-full items-center justify-between rounded-2xl px-4 text-[16px] font-semibold text-[#ffe7a6] active:scale-[.98]"
@@ -38,6 +40,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         <div className="mt-4 flex flex-col gap-2.5">
           {row("Music", music, () => { setMusic(!music); setM(!music); play("tap"); })}
           {row("Sounds", sound, () => { setSound(!sound); setS(!sound); if (!sound) play("tap"); })}
+          {/* (owner 2026-12-09) the coach: tips above your cards; takes effect at once */}
+          {row("Coach tips", coach, () => { setCoachPrefLive(coach ? "off" : "on"); setC(!coach); play("tap"); })}
         </div>
         <button onClick={() => { play("tap"); onClose(); }}
           className="mt-4 h-12 w-full rounded-2xl bg-gradient-to-b from-[#f7c94a] to-[#e0a020] text-[16px] font-bold text-[#2a1404] shadow-[inset_0_1px_0_#ffe7a6,0_4px_0_#8a5a08] active:translate-y-0.5">

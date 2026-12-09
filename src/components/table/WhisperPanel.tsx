@@ -215,6 +215,14 @@ export function seatClaims(view: TableView): Record<number, string[]> {
   for (const e of view.events) {
     const d = (e.data ?? {}) as D & { tag?: { role?: string; stone?: string } };
     if (typeof d.seat !== "number") continue;
+    // (owner 2026-12-09 "Teer Kaman miss or hit must update the tag") the roles called stay on the target's seat:
+    // a HIT = it is one of them, a MISS = it is none of them
+    if (e.type === "teer_kaman" && typeof (d as { target?: number }).target === "number" && Array.isArray((d as { roles?: string[] }).roles)) {
+      const x = d as { target: number; roles: string[]; hit?: boolean };
+      // (owner 2026-12-09) only a HIT is CONFIRMED (marked "=" — drawn solid); everything else is a claim
+      put(x.target, d.seat, "role", x.hit ? `=${x.roles.join("/")}` : `Not ${x.roles.join("/")}`);
+      continue;
+    }
     if (e.type === "announce" && d.tag && typeof d.about === "number") {
       if (d.tag.role) put(d.about, d.seat, "role", d.tag.role);
       if (d.tag.stone) put(d.about, d.seat, "stone", d.tag.stone === "NONE" ? "No Stone" : stone(d.tag.stone, true));
@@ -352,6 +360,13 @@ export function ChatPanel({ view, chat, mode, top, lift, frame = null, closed = 
   const self = person === you;
   const isWord = self ? "I am" : `${short(view, person ?? you)} is`;
   const hasWord = self ? "I have" : `${short(view, person ?? you)} has`;
+  // (owner 2026-12-09 "I claimed Baba…") the two dropdowns ADD UP: a role sentence and a Stone sentence, each replacing
+  // only its own kind — before, picking a Stone wiped the role
+  const claim = (lead: string, sentence: string) => {
+    const parts = draft.split(/\.\s*/).map((x) => x.trim()).filter((x) => x && !x.startsWith(`${lead} `));
+    const all = [...parts, sentence];
+    setDraft(all.sort((a, b) => Number(b.startsWith(`${isWord} `)) - Number(a.startsWith(`${isWord} `))).join(". "));
+  };
 
   async function send() {
     const t = draft.trim();
@@ -397,12 +412,12 @@ export function ChatPanel({ view, chat, mode, top, lift, frame = null, closed = 
         // (owner 2026-12-09) one full-width row per dropdown, so "Role" and "Stone" read in full
         <div className="grid shrink-0 grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5 px-2.5 pb-1.5 text-[13px] text-[#ffe7a6]">
           <span className="shrink-0">{isWord}</span>
-          <select aria-label={isWord} className={select} value="" onChange={(e) => { if (e.target.value) setDraft(`${isWord} ${e.target.value}`); }}>
+          <select aria-label={isWord} className={select} value="" onChange={(e) => { if (e.target.value) claim(isWord, `${isWord} ${e.target.value}`); }}>
             <option value="">Role</option>
             {roles.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
           <span className="shrink-0">{self ? "I have" : "has"}</span>
-          <select aria-label={hasWord} className={select} value="" onChange={(e) => { const v = e.target.value; if (v) setDraft(v === "none" ? `${hasWord} no Stone` : `${hasWord} the ${v}`); }}>
+          <select aria-label={hasWord} className={select} value="" onChange={(e) => { const v = e.target.value; if (v) claim(hasWord, v === "none" ? `${hasWord} no Stone` : `${hasWord} the ${v}`); }}>
             <option value="">Stone</option>
             <option value="Tunga Stone">Tunga Stone</option>
             <option value="Bhadra Stone">Bhadra Stone</option>

@@ -5,7 +5,7 @@
 // rises into your profile space. PLAY and PASS are the same move (owner 2026-11-21): raise a PAIR -> one gold button
 // plays it (CardPanel asks who); raise 2 different cards -> they are the 2 you keep, one gold button "Pass 3 to Riya".
 // No separate Pass button. Stones rise only on your own turn. One fixed design size (layout.ts) scaled to the phone.
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { play } from "@/lib/sfx";
 import { type Card, type Move, type Talk } from "@/rules/game";
 import type { TableView } from "@/server/game";
@@ -19,6 +19,8 @@ import { Moments } from "./Moments";
 import { IntroLayer, RoundBanner } from "./IntroLayer";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
 import { ProfileBox } from "./ProfileBox";
+import { CoachLine, useCoach } from "./CoachLine";
+import { bumpCoachGames, coachOn, subscribeCoach } from "@/lib/coach";
 import { ChatBubbles, ChatPanel, chatList, membersOf, personKey, personOf, seatClaims, SELF, unreadCounts, newsOf, useKeyboardLift, type ChatKey } from "./WhisperPanel";
 import { CardFace, LINE } from "./CardSheet";
 import { CARD, isStoneCard } from "@/lib/cards";
@@ -214,7 +216,7 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
     if (e.type === "turn") fresh[d.seat] = true;
     else if (e.type === "pass") { if (fresh[d.seat] && !(e.data as { auto?: boolean }).auto) doing[d.seat] = { kind: "pass", text: "Passed" }; fresh[d.seat] = false; }
     else if (e.type === "play" && d.card) { fresh[d.seat] = false; doing[d.seat] = { kind: "play", card: d.card as Card, text: `${CARD[d.card as Card].name}${d.target !== undefined ? ` → ${who(d.target)}` : ""}${(e.data as { dir?: number }).dir === -1 ? " ▶ right" : (e.data as { dir?: number }).dir === 1 ? " ◀ left" : ""}` }; }
-    else if (e.type === "teer_kaman") { fresh[d.seat] = false; doing[d.seat] = { kind: d.hit ? "hit" : "miss", card: "TEER_KAMAN", text: `${d.hit ? "✓ Hit" : "✗ Missed"} ${who(d.target)}${d.roles?.length ? ` · ${d.roles.join("/")}` : ""}` }; }
+    else if (e.type === "teer_kaman") { fresh[d.seat] = false; doing[d.seat] = { kind: "play", card: "TEER_KAMAN", text: `Teer Kaman → ${who(d.target)}` }; } // (owner 2026-12-09) the result lives in the target's TAG
     else if (e.type === "dal_badal") { fresh[d.seat] = false; doing[d.seat] = { kind: "dal", card: "DAL_BADAL", text: "Dal Badal" }; }
   }
   // (owner 2026-12-09 "whenever someone's turn comes you should see what they are thinking") the one deciding now
@@ -303,6 +305,15 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
   const lift = useKeyboardLift(scale);
   const chatShown = chatWith !== null && (decision === "" || decision === chatAt) && !open && !giving;
   const panelOn = chatShown || picking !== null;
+  // THE COACH (owner 2026-12-09): strategy at a bot table (everyone else is a bot), rules only with people
+  const coachIsOn = useSyncExternalStore(subscribeCoach, coachOn, () => false); // the server can't see this phone's choice
+  const botTable = bots.length > 0 && bots.length >= view.players.length - 1;
+  const coachBlocked = spot !== null || open !== null || giving || up.length > 0 || panelOn
+    || (view.phase.kind === "vote" && deadline !== null && t !== null && deadline - t < 5000);
+  const coach = useCoach(view, botTable, coachIsOn, coachBlocked, t ?? 0);
+  const overNow = view.phase.kind === "over";
+  const counted = useRef(false);
+  useEffect(() => { if (overNow && !counted.current && coachIsOn) { counted.current = true; bumpCoachGames(); } }, [overNow, coachIsOn]);
   // (owner 2026-12-07) THE TABLE NEVER LEAVES: while you chat it shrinks in place at the top (every seat where it was),
   // and the chat takes the rest; with the keyboard up both fit in the space above it
   // (owner 2026-12-07 "make it rectangle, why are you just squeezing") while you chat, the table becomes a long
@@ -424,7 +435,9 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
         {/* CHAT (owner 2026-12-06): bubbles only — a person, a group; a to-all message lands in the sender's chat */}
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (
           <div className="absolute inset-x-0 z-[3]" style={{ top: HAND_TOP - 22 }}>
-            <ChatBubbles view={view} keys={chats} unread={unreadBy} news={newsBy} onOpen={(k) => openChat(k)} />
+            {/* (owner 2026-12-09) a coach tip takes the bubble row's place while it shows */}
+            {coach.tip ? <CoachLine tip={coach.tip} open={coach.open} onTap={coach.tap} onClose={coach.close} />
+              : <ChatBubbles view={view} keys={chats} unread={unreadBy} news={newsBy} onOpen={(k) => openChat(k)} />}
           </div>
         )}
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (() => {
@@ -447,7 +460,7 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
         )}
 
         {/* the Faisla vote opens on every living player's phone (owner 2026-11-20) */}
-        {view.phase.kind === "vote" && me?.alive && <VoteSheet view={view} onMove={onMove} />}
+        {view.phase.kind === "vote" && me?.alive && <VoteSheet view={view} onMove={onMove} tip={coach.tip ? { text: coach.tip.text, why: coach.tip.why, open: coach.open, onTap: coach.tap } : null} />}
         {who !== null && voice && <PlayerSheet key={who} name={view.players[who]?.name ?? ""} muted={voice.muted.includes(who)}
           onMute={(on) => voice.mute(who, on)} onReport={(reason) => voice.report(who, reason)} onClose={() => setWho(null)} />}
         {box !== null && (() => {

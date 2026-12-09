@@ -589,11 +589,15 @@ export async function chat(code: string, token: string | null, text: unknown) {
 export function announceTag(text: string, s: State, at: number, about: number): { role?: string; stone?: "TUNGA" | "BHADRA" | "NONE" } | null {
   const nm = cleanText(s.players[about]?.name ?? ""); // bots' names carry a robot mark the typed text never has
   const who = about === at ? ["I am", "I have"] : [`${nm} is`, `${nm} has`];
-  for (const r of s.rolesInPlay) if (text === `${who[0]} ${r}`) return { role: r };
-  if (text === `${who[1]} the Tunga Stone`) return { stone: "TUNGA" };
-  if (text === `${who[1]} the Bhadra Stone`) return { stone: "BHADRA" };
-  if (text === `${who[1]} no Stone`) return { stone: "NONE" };
-  return null;
+  // (owner 2026-12-09) a role AND a Stone in one announcement ("I am Baba. I have the Tunga Stone") tag both
+  const tag: { role?: string; stone?: "TUNGA" | "BHADRA" | "NONE" } = {};
+  for (const part of text.split(/\.\s*/).map((x) => x.trim()).filter(Boolean)) {
+    for (const r of s.rolesInPlay) if (part === `${who[0]} ${r}`) tag.role = r;
+    if (part === `${who[1]} the Tunga Stone`) tag.stone = "TUNGA";
+    if (part === `${who[1]} the Bhadra Stone`) tag.stone = "BHADRA";
+    if (part === `${who[1]} no Stone`) tag.stone = "NONE";
+  }
+  return tag.role || tag.stone ? tag : null;
 }
 export async function announce(code: string, token: string | null, about: unknown, text: unknown) {
   const t = cleanText(text);

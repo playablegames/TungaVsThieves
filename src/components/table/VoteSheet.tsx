@@ -20,7 +20,11 @@ export function liveCount(ph: VotePhase, extraVote: number | null): Record<numbe
   return out;
 }
 
-export function VoteSheet({ view, onMove }: { view: TableView; onMove: (m: Move) => void }) {
+export function VoteSheet({ view, onMove, tip = null }: {
+  view: TableView; onMove: (m: Move) => void;
+  /** (owner 2026-12-09) the coach's tip for this vote: it takes the hint line's place; tap = why */
+  tip?: { text: string; why: string; open: boolean; onTap: () => void } | null;
+}) {
   const ph = view.phase as VotePhase;
   const you = view.you;
   const ballots = ph.ballots as Record<string, Ballot>;
@@ -79,7 +83,12 @@ export function VoteSheet({ view, onMove }: { view: TableView; onMove: (m: Move)
           {mine?.extra ? "Extra vote ON — counts 2" : "Use my extra vote (counts 2)"}
         </button>
       )}
-      <p className="mt-auto text-center text-[12px] text-[#ffe7a699]">{mine === undefined ? "Tap a player to vote · tap a seat above to announce" : "Tap another player to change your vote"}</p>
+      {tip ? (
+        <button onClick={tip.onTap} aria-label="Coach tip" aria-expanded={tip.open} className="mt-auto rounded-xl px-2 py-1 text-left shadow-[inset_0_0_0_1px_rgba(247,187,31,.7)]" style={{ background: "rgba(42,29,4,.9)" }}>
+          <span className="text-[12.5px] font-semibold text-[#ffe7a6]">💡 {tip.text}</span>
+          <span className="block text-[11.5px] text-[#ffe7a6b0]">{tip.open ? tip.why : "tap · why"}</span>
+        </button>
+      ) : <p className="mt-auto text-center text-[12px] text-[#ffe7a699]">{mine === undefined ? "Tap a player to vote · tap a seat above to announce" : "Tap another player to change your vote"}</p>}
     </div>
   );
 }
