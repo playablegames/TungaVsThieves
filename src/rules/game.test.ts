@@ -422,10 +422,10 @@ describe("6 · the end", () => {
 });
 
 describe("talk + Teer Kaman aim", () => {
-  it("talk is on your own turn (owner 2026-12-09) and the whole table may talk during an aim; never checked for truth", () => {
+  it("people talk any time (owner 2026-12-09: on-turn is a bot rule), during an aim too; never checked for truth", () => {
     const { s, me } = at(6, ["TEER_KAMAN", "TEER_KAMAN", "FAISLA", "KUNDLI", "TALASHI"], 3);
     const o = others(s, me);
-    expect(() => move(s, o[0], { kind: "say", talk: { t: "claim", role: "Kisaan" } })).toThrow(RuleError); // not their turn
+    expect(move(s, o[0], { kind: "say", talk: { t: "claim", role: "Kisaan" } }).events.at(-1)!.type).toBe("say"); // off their turn: fine
     let t = move(s, me, { kind: "say", talk: { t: "claim", role: "Nobody-role" } }); // a provable lie is still allowed
     expect(t.events.at(-1)!.type).toBe("say");
     t = move(t, me, { kind: "teer_kaman", target: o[1] });
@@ -434,7 +434,7 @@ describe("talk + Teer Kaman aim", () => {
     t = move(t, o[2], { kind: "say", talk: { t: "accuse", target: o[1], role: "Chor" } });
     t = move(t, me, { kind: "shoot", roles: [t.players[o[1]].role] });
     expect(t.players[o[1]].alive).toBe(false);
-    expect(() => move(t, o[1], { kind: "say", talk: { t: "react", emoji: "cry" } })).toThrow(RuleError); // out: quiet until a vote
+    expect(move(t, o[1], { kind: "say", talk: { t: "react", emoji: "cry" } }).events.at(-1)!.type).toBe("say"); // out players talk too (owner 2026-12-07)
   });
 });
 

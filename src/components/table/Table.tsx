@@ -296,17 +296,8 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
     return q && !skipped.includes(q.n) ? q : null;
   })();
   const chatPerson = chatWith !== null ? personOf(chatWith) : null;
-  // (owner 2026-12-09 "people should speak and say on their own turn only") the same rule as canSpeak on the server
-  const mayTalk = (() => {
-    const ph = view.phase;
-    if (ph.kind === "over") return false;
-    if (ph.kind === "vote") return true;
-    if (!me?.alive) return false;
-    if (ph.kind === "turn" || ph.kind === "pass") return ph.seat === you;
-    if (ph.kind === "aim") return true;
-    if (ph.kind === "bhukamp") return ph.actor === you;
-    return false;
-  })();
+  // (owner 2026-12-09 "talk on your turn is a BOT rule, voice chat will always be on") people talk any time
+  const mayTalk = view.phase.kind !== "over";
   // (owner 2026-12-06: chat lives in bubbles only) a question put to you, out loud or whispered, waits in the asker's chat
   const preset = asked && asked.from === chatPerson ? asked.what : null;
   const lift = useKeyboardLift(scale);

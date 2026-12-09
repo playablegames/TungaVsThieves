@@ -171,7 +171,7 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
             )}
             {(claims[p.seat] ?? []).filter((t) => me || t !== notes[p.seat]?.role).length > 0 && (
               // (owner 2026-12-08) a TAG only for what someone CLAIMED (true or a lie): the role name, faint and dashed
-              <div className="mt-0.5 flex max-w-[136px] flex-col items-center gap-[2px]" style={dim}>
+              <div className="mt-0.5 flex max-w-[150px] flex-wrap justify-center gap-[2px]" style={dim}>
                 {(claims[p.seat] ?? []).filter((t) => me || t !== notes[p.seat]?.role).map((t) => (
                   <span key={t} className="max-w-[136px] truncate rounded-full border border-dashed border-[#ffe7a68c] bg-[#021230d0] px-1.5 text-[10.5px] font-medium italic leading-[15px] text-[#ffe7a6cc]"
                     aria-label={`Claimed: ${t}`}>{t}</span>

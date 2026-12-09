@@ -68,6 +68,15 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     const h = view([...g.events, ev(4, "say", "Golu: I have no Stone.", { seat: 3, talk: { t: "stone", target: 3, has: false } })]);
     expect(seatClaims(h)[3]).toEqual(["Took Bhadra", "No Stone"]); // the lie sits right next to the tag
   });
+  it("(owner 2026-12-09) role tags and Stone tags both stay; a typed announcement tags too", () => {
+    const g = view([
+      ev(1, "say", "Shyam: I have the Tunga Stone.", { seat: 2, talk: { t: "stone", target: 2, has: true, which: "TUNGA_STONE" } }),
+      ev(2, "say", "Shyam: I am Kisaan.", { seat: 2, talk: { t: "claim", role: "Kisaan" } }),
+      ev(3, "say", "Tinku: Shyam is Daku!", { seat: 1, talk: { t: "accuse", target: 2, role: "Daku" } }),
+      ev(4, "heard", "", { seat: 3, talks: [{ t: "claim", role: "Teacher" }, { t: "stone", target: 3, has: false }] }),
+    ]);
+    expect(seatClaims(g)).toEqual({ 2: ["Kisaan", "Daku", "Tunga"], 3: ["Teacher", "No Stone"] });
+  });
   it("your own file: what you announced", () => {
     const g = view([ev(1, "announce", "I am Kisaan", { seat: 0, about: 0, tag: { role: "Kisaan" } })]);
     expect(chatLines(g, SELF).map((l) => `${l.lead} ${l.text}`)).toEqual(["You say: I am Kisaan"]);

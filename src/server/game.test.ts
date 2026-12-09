@@ -148,12 +148,10 @@ describe("moves from a phone", () => {
     if (!waitingOn(r.state!).includes(me)) expect((await fails(act(code, token, { kind: "pass" }), 422)).message).toBe("Not your move");
   });
 
-  it("talk is on your own turn (owner 2026-12-09) and never moves the clock", async () => {
+  it("people talk any time (owner 2026-12-09: on-turn is a bot rule) and talk never moves the clock", async () => {
     const { code, token } = await createBotGame("Asha", 4); await startGame(code, token); // bot tables open in the lobby (owner 2026-11-23)
     const me0 = (await row(code)).lobby.findIndex((p) => p.token === token);
     await turnTo(code, (me0 + 1) % 4);
-    await fails(act(code, token, { kind: "say", talk: { t: "react", emoji: "shock" } }), 422);
-    await turnTo(code, me0);
     const before = await row(code);
     await act(code, token, { kind: "say", talk: { t: "react", emoji: "shock" } });
     const after = await row(code);
@@ -245,7 +243,6 @@ describe("chat", () => {
     chatLimit.gapMs = 2000;
     const me0 = (await row(code)).lobby.findIndex((p) => p.token === token);
     await turnTo(code, (me0 + 1) % 4);
-    await fails(chat(code, token, "not now"), 409); // (owner 2026-12-09) talk on your own turn
     await turnTo(code, me0);
     await chat(code, token, "x".repeat(150));
     await fails(chat(code, token, "again"), 429);
@@ -276,7 +273,6 @@ describe("announce (owner 2026-12-07)", () => {
     chatLimit.gapMs = 0;
     const me = (await row(code)).lobby.findIndex((p) => p.token === token);
     await turnTo(code, (me + 1) % 4);
-    await fails(announce(code, token, me, "I am Kisaan"), 409);
     await turnTo(code, me);
     const r = await row(code);
     const other = r.state!.players.find((p) => p.seat !== me)!;
@@ -314,7 +310,6 @@ describe("whisper (owner 2026-11-22: chat is for coordination and scheming)", ()
     const [a, b] = pair, c = people.find((x) => !pair.includes(x))!;
     const r = r0;
     await turnTo(code, seat(b));
-    await fails(whisper(code, a, seat(b), "not your turn"), 409); // (owner 2026-12-09) talk on your own turn
     await turnTo(code, seat(a));
     await whisper(code, a, seat(b), "  I have the   Tunga Stone ");
     const words = async (t: string) => (await getState(code, t, 0)).view!.events.filter((e) => e.type === "whisper").map((e) => e.msg);

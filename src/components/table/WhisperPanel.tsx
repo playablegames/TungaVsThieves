@@ -225,15 +225,22 @@ export function seatClaims(view: TableView): Record<number, string[]> {
         had.delete(k);
         if (text !== "No Stone") put(d.seat, d.seat, "stone", text.startsWith("Took ") ? text : `Took ${text}`);
       }
-    } else if (e.type === "say" && d.talk) {
-      const k = d.talk as { t: string; target?: number; role?: string; has?: boolean; which?: string };
-      if (k.t === "claim" && k.role) put(d.seat, d.seat, "role", k.role);
-      else if ((k.t === "accuse" || k.t === "saw_role") && k.role && typeof k.target === "number") put(k.target, d.seat, "role", k.role);
-      else if (k.t === "stone" && typeof k.target === "number") put(k.target, d.seat, "stone", stone(k.which, k.has));
+    } else if ((e.type === "say" && d.talk) || (e.type === "heard" && Array.isArray((d as { talks?: unknown[] }).talks))) {
+      // (owner 2026-12-09 "any role or stone claims must be shown") a typed Announce too, as the bots read it ("heard")
+      for (const k of (e.type === "say" ? [d.talk] : (d as { talks: unknown[] }).talks) as { t: string; target?: number; role?: string; has?: boolean; which?: string }[]) {
+        if (k.t === "claim" && k.role) put(d.seat, d.seat, "role", k.role);
+        else if ((k.t === "accuse" || k.t === "saw_role") && k.role && typeof k.target === "number") put(k.target, d.seat, "role", k.role);
+        else if (k.t === "stone" && typeof k.target === "number") put(k.target, d.seat, "stone", stone(k.which, k.has));
+      }
     }
   }
   const out: Record<number, string[]> = {};
-  for (const [t, m] of Object.entries(by)) out[+t] = [...m.values()].slice(-2);
+  // (owner 2026-12-09 "stone tags and role tags both must be there, any role or stone claims must be shown"): the
+  // role claims and the Stone claims are kept apart — a role claim never pushes a Stone claim off the seat
+  for (const [t, m] of Object.entries(by)) {
+    const all = [...m.entries()];
+    out[+t] = [...all.filter(([k]) => k.startsWith("role:")).slice(-2), ...all.filter(([k]) => k.startsWith("stone:")).slice(-2)].map(([, v]) => v);
+  }
   return out;
 }
 
