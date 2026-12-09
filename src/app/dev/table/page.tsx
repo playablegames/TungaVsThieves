@@ -171,6 +171,22 @@ export default function DevTable() {
     ] as TableView["events"]), 2000);
     return () => clearTimeout(id);
   }, [sayDemo, n, start]);
+  // (2026-12-09) ?news=1: updates on players — gold dots, and red numbers for what touches you
+  const newsDemo = q.get("news");
+  useEffect(() => {
+    if (!newsDemo) return;
+    const A = (start.you + 2) % n, B = (start.you + 3) % n, C = (start.you + 5) % n, D = (start.you + 6) % n, nm = (x: number) => start.s.players[x].name;
+    const id = setTimeout(() => setSaid((x) => [...x,
+      { n: 95300, to: "all", type: "pass", msg: `${nm(A)} passes 3 cards face down.`, data: { seat: A } },
+      { n: 95301, to: "all", type: "play", msg: `${nm(A)} plays KUNDLI on ${nm(C)}.`, data: { seat: A, target: C, card: "KUNDLI" } },
+      { n: 95302, to: "all", type: "play", msg: `${nm(A)} plays TALASHI on ${nm(start.you)}.`, data: { seat: A, target: start.you, card: "TALASHI" } },
+      { n: 95303, to: "all", type: "say", msg: `${nm(A)}: ${nm(start.you)} is a thief!`, data: { seat: A, talk: { t: "accuse", target: start.you } } },
+      { n: 95304, to: "all", type: "whisper_seen", msg: `${nm(A)} whispers to ${nm(B)}.`, data: { seat: A, to: B } },
+      { n: 95305, to: "all", type: "pass", msg: `${nm(B)} passes 3 cards face down.`, data: { seat: B } },
+      { n: 95306, to: "all", type: "play", msg: `${nm(D)} plays HERA PHERI on ${nm(C)}.`, data: { seat: D, target: C, card: "HERA_PHERI" } },
+    ] as TableView["events"]), 1500);
+    return () => clearTimeout(id);
+  }, [newsDemo, n, start]);
   // (2026-12-09) ?moment=tk|tkhit|dal: a Teer Kaman miss / hit or a Dal Badal lands 2.5 s after the table opens
   const momentDemo = q.get("moment");
   useEffect(() => {

@@ -158,12 +158,31 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
  *  to you (or a group you're in), and words said out loud ABOUT you (accused, asked, your Stone named). Every other
  *  move and line still goes in the chat, quietly — the seat chips and the centre already show them. */
 export function forYou(e: Ev, you: number): boolean {
-  const d = (e.data ?? {}) as D & { about?: number; talk?: { target?: number }; talks?: { target?: number }[] };
+  const d = (e.data ?? {}) as D & { about?: number; talk?: { target?: number }; talks?: { target?: number }[]; target?: number; for?: number | null; targets?: number[] };
   if (d.seat === you) return false;
+  // (owner 2026-12-09 "updates related to the person") a move that touches YOU counts too: a card played on you,
+  // a vote against you, your role swapped by Dal Badal, an extra vote given to you
+  if (e.type === "play" || e.type === "teer_kaman") return d.target === you;
+  if (e.type === "ballot") return d.for === you;
+  if (e.type === "dal_badal") return Array.isArray(d.targets) && d.targets.includes(you);
+  if (e.type === "gift") return d.to === you;
+  if (e.type === "heard") return Array.isArray(d.talks) && d.talks.some((t) => t.target === you);
   if (e.type === "whisper") return d.to === you || (Array.isArray(d.group) && d.group.includes(you));
   if (e.type === "announce") return d.about === you;
   if (e.type === "say") return d.talk?.target === you;
   return false;
+}
+
+/** (owner 2026-12-09) the GOLD DOT: something new on that person since you last opened their file (any move, any line)
+ *  — no number, so updates show without the overload; the red number stays for what is for you */
+export function newsOf(view: TableView, readTo: Record<ChatKey, number>, since: number, openNow: ChatKey | null): Set<ChatKey> {
+  const out = new Set<ChatKey>();
+  for (const e of view.events) {
+    const key = keyOf(e, view.you, true);
+    if (!key || key === SELF || key === openNow || (e.data as D).seat === view.you || e.n <= (readTo[key] ?? since)) continue;
+    out.add(key);
+  }
+  return out;
 }
 
 export function unreadCounts(view: TableView, readTo: Record<ChatKey, number>, since: number, openNow: ChatKey | null, moves = true) {
@@ -268,8 +287,8 @@ export function initials(names: string[], seat: number): string {
 }
 
 /** THE BUBBLES (owner 2026-12-07: big, one letter): one per private or group chat, newest first */
-export function ChatBubbles({ view, keys, unread, onOpen }: {
-  view: TableView; keys: ChatKey[]; unread: Record<ChatKey, number>; onOpen: (k: ChatKey) => void;
+export function ChatBubbles({ view, keys, unread, news, onOpen }: {
+  view: TableView; keys: ChatKey[]; unread: Record<ChatKey, number>; news?: Set<ChatKey>; onOpen: (k: ChatKey) => void;
 }) {
   if (!keys.length) return null;
   const names = view.players.map((p) => p.name);
@@ -285,6 +304,8 @@ export function ChatBubbles({ view, keys, unread, onOpen }: {
             style={{ background: p === null ? "linear-gradient(#3a2a08, #241804)" : "linear-gradient(#0d1f4a, #061538)", opacity: dim ? 0.55 : 1 }}>
             <span className={label.length > 1 ? "text-[17px]" : "text-[24px]"}>{label}</span>
             {(unread[k] ?? 0) > 0 && <span className="absolute -right-1 -top-1 grid h-[20px] min-w-[20px] place-items-center rounded-full bg-[#e8434b] px-1 font-[family-name:var(--font-poppins)] text-[11.5px] font-bold leading-none text-white shadow-[0_0_0_2px_#061538]">{unread[k]}</span>}
+            {/* (owner 2026-12-09) gold dot = new updates on this person, no number */}
+            {!(unread[k] ?? 0) && news?.has(k) && <span aria-hidden className="absolute right-0 top-0 size-[12px] rounded-full bg-[#f7bb1f] shadow-[0_0_0_2px_#061538]" />}
           </button>
         );
       })}
@@ -312,6 +333,7 @@ export function ChatPanel({ view, chat, mode, top, lift, frame = null, closed = 
   const person = chat === SELF ? you : personOf(chat);
   const group = chat.startsWith("g:");
   const lines = chatLines(view, chat);
+  const aboutYou = new Set(view.events.filter((e) => forYou(e, you)).map((e) => e.n));
   const box = useRef<HTMLDivElement>(null);
   const last = lines.at(-1)?.n ?? -1;
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [last, lift, top]);
@@ -356,6 +378,8 @@ export function ChatPanel({ view, chat, mode, top, lift, frame = null, closed = 
             <p className={`leading-[1.3] ${frame ? (l.kind === "move" ? "text-[12.5px] text-white/55" : "text-[14.5px] text-white") : l.kind === "move" ? "text-[16px] text-white/55" : "text-[18px] text-white"}`}>
               {l.lead && <span className="font-bold" style={{ color: l.kind === "secret" ? "#cbb8ff" : l.from === you ? "#f7bb1f" : seatColour(l.from).hex }}>{l.lead} </span>}
               <span className={l.kind === "secret" ? "text-[#e6dcff]" : ""}>{l.text}</span>
+              {/* (owner 2026-12-09) a line about YOU is marked */}
+              {aboutYou.has(l.n) && <span aria-label="about you" className="ml-1.5 inline-block size-[8px] rounded-full bg-[#e8434b] align-middle" />}
             </p>
           </div>
         ))}

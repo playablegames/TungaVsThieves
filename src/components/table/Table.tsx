@@ -19,7 +19,7 @@ import { Moments } from "./Moments";
 import { IntroLayer, RoundBanner } from "./IntroLayer";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
 import { ProfileBox } from "./ProfileBox";
-import { ChatBubbles, ChatPanel, chatList, membersOf, personKey, personOf, seatClaims, SELF, unreadCounts, useKeyboardLift, type ChatKey } from "./WhisperPanel";
+import { ChatBubbles, ChatPanel, chatList, membersOf, personKey, personOf, seatClaims, SELF, unreadCounts, newsOf, useKeyboardLift, type ChatKey } from "./WhisperPanel";
 import { CardFace, LINE } from "./CardSheet";
 import { CARD, isStoneCard } from "@/lib/cards";
 
@@ -266,6 +266,7 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
   })();
   // (owner 2026-12-05) unread per chat (a person, a group, everyone); the seat shows its person's count; opening clears it
   const unreadBy = unreadCounts(view, readTo, openedAt, chatWith);
+  const newsBy = newsOf(view, readTo, openedAt, chatWith);
   // the number on a SEAT counts words only (whispers, claims); moves light the bubbles below, not every seat
   const unread: Record<number, number> = {};
   for (const [k, c] of Object.entries(unreadCounts(view, readTo, openedAt, chatWith, false))) { const p = personOf(k); if (p !== null) unread[p] = c; }
@@ -432,7 +433,7 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
         {/* CHAT (owner 2026-12-06): bubbles only — a person, a group; a to-all message lands in the sender's chat */}
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (
           <div className="absolute inset-x-0 z-[3]" style={{ top: HAND_TOP - 22 }}>
-            <ChatBubbles view={view} keys={chats} unread={unreadBy} onOpen={(k) => openChat(k)} />
+            <ChatBubbles view={view} keys={chats} unread={unreadBy} news={newsBy} onOpen={(k) => openChat(k)} />
           </div>
         )}
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (() => {

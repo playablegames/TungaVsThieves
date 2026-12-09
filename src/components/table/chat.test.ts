@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TableView } from "@/server/game";
-import { chatLines, chatList, groupKey, keyOf, seatClaims, SELF, unreadCounts } from "./WhisperPanel";
+import { chatLines, chatList, groupKey, keyOf, newsOf, seatClaims, SELF, unreadCounts } from "./WhisperPanel";
 
 // you = seat 0; Tinku = 1, Shyam = 2, Golu = 3
 const ev = (n: number, type: string, msg: string, data: object) => ({ n, to: "all" as const, type, msg, data });
@@ -82,6 +82,17 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     const me = view([...g.events, ev(3, "announce", "You are Daku", { seat: 1, about: 0, tag: { role: "Daku" } })]);
     expect(unreadCounts(me, {}, 0, null)).toEqual({ "p:1": 1 }); // said about YOU: one badge
     expect(chatLines(g, "p:1").map((l) => `${l.lead ? `${l.lead} ` : ""}${l.text}`)).toEqual(["Tinku played Kundli on Golu", "Tinku says: Golu is Daku"]);
+  });
+  it("(owner 2026-12-09) updates on a person: a gold dot for any of their moves; a red number for moves that touch YOU", () => {
+    const g = view([
+      ev(1, "pass", "Tinku passes 3 cards face down.", { seat: 1 }),
+      ev(2, "play", "Tinku plays Kundli on Golu.", { seat: 1, card: "KUNDLI", target: 3 }),
+      ev(3, "play", "Golu plays Talashi on You.", { seat: 3, card: "TALASHI", target: 0 }),
+      ev(4, "ballot", "Shyam votes You.", { seat: 2, for: 0 }),
+    ]);
+    expect(unreadCounts(g, {}, 0, null)).toEqual({ "p:3": 1, "p:2": 1 });
+    expect([...newsOf(g, {}, 0, null)].sort()).toEqual(["p:1", "p:2", "p:3"]);
+    expect([...newsOf(g, { "p:1": 4 }, 0, "p:3")]).toEqual(["p:2"]); // opened = read
   });
   it("a line said again is shown once", () => {
     const g = view([ev(1, "whisper", "I am Kisaan", { seat: 1, to: 0 }), ev(2, "whisper", "i am kisaan", { seat: 1, to: 0 })]);
