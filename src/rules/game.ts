@@ -34,7 +34,7 @@ export type Phase =
   | { kind: "turn"; seat: number }                                  // [2.4] PLAY or PASS, holding 5
   | { kind: "pass"; seat: number; keep: number; draw: number }      // choose the 3 to pass, keep `keep`, then draw `draw`
   | { kind: "vote"; final: boolean; caller: number | null; ballots: Record<number, Ballot>; after: After | null; opened: number } // [3.4] [6.1] opened = its event n
-  | { kind: "bhukamp"; actor: number; picks: Record<number, Card> } // [3.6]
+  | { kind: "bhukamp"; actor: number; picks: Record<number, Card>; dir?: Dir } // [3.6] dir: the side the player picked (owner 2026-12-09)
   | { kind: "gift"; seat: number; next: Next }                      // [5.5] the out player gives the extra vote
   | { kind: "aim"; shooter: number; target: number }                // [3.7] Teer Kaman step 1: aimed — the talk window, then the shot
   | { kind: "over"; winner: Side; reason: string };
@@ -65,8 +65,12 @@ export interface State {
   events: Event[];
 }
 
+/** (owner 2026-12-09) Bhukamp's side: 1 = to the LEFT (the next player, the way the pile goes), -1 = to the RIGHT */
+export type Dir = 1 | -1;
+export const sideName = (d: Dir | undefined) => (d === -1 ? "right" : "left");
+
 export type Move =
-  | { kind: "play"; card: Exclude<Action, "TEER_KAMAN">; target?: number }
+  | { kind: "play"; card: Exclude<Action, "TEER_KAMAN">; target?: number; dir?: Dir }
   | { kind: "teer_kaman"; target: number }        // aim [3.7]
   | { kind: "shoot"; roles: string[] }            // name the role(s) [3.7]
   | { kind: "say"; talk: Talk }                   // TALK — anyone, any time, never checked for truth (SITUATIONS.md §0)
@@ -110,6 +114,12 @@ function take(hand: Card[], cards: Card[]) {
 export function nextLiving(s: State, seat: number): number {
   const n = s.players.length;
   for (let k = 1; k <= n; k++) { const t = (seat + k) % n; if (s.players[t].alive) return t; }
+  return seat;
+}
+/** the next living player the other way (Bhukamp to the right) */
+export function prevLiving(s: State, seat: number): number {
+  const n = s.players.length;
+  for (let k = 1; k <= n; k++) { const t = (seat - k + n * k) % n; if (s.players[t].alive) return t; }
   return seat;
 }
 /** (owner 2026-11-22: "in a board game a person can only communicate left or right") the players you can whisper to:
@@ -356,7 +366,8 @@ export function apply(state: State, seat: number, m: Move): State {
         throw new RuleError("Pick another living player");
       take(me.hand, [card, card]);
       s.discard.push(card, card);
-      emit(s, "all", "play", `${me.name} plays ${NAME[card]}${target !== undefined ? ` on ${P(s, target).name}` : ""}.`, { seat, card, target });
+      const dir: Dir | undefined = card === "BHUKAMP" ? (m.kind === "play" && m.dir === -1 ? -1 : 1) : undefined;
+      emit(s, "all", "play", `${me.name} plays ${NAME[card]}${target !== undefined ? ` on ${P(s, target).name}` : ""}${dir ? ` — everyone passes 1 card to the ${sideName(dir)}` : ""}.`, { seat, card, target, ...(dir ? { dir } : {}) });
       const t = target !== undefined ? P(s, target) : null;
       switch (card) {
         case "TALASHI": // [3.1]
@@ -377,7 +388,7 @@ export function apply(state: State, seat: number, m: Move): State {
           return s;
         }
         case "FAISLA": startVote(s, false, seat, { seat, draw: 2 }); return s; // [3.4]
-        case "BHUKAMP": s.phase = { kind: "bhukamp", actor: seat, picks: {} }; return s; // [3.6]
+        case "BHUKAMP": s.phase = { kind: "bhukamp", actor: seat, picks: {}, dir }; return s; // [3.6] the player picks the side
         case "TEER_KAMAN": // [3.7] step 1: aim — everyone may talk before the shot
           s.phase = { kind: "aim", shooter: seat, target: target! };
           return s;
@@ -422,13 +433,14 @@ export function apply(state: State, seat: number, m: Move): State {
       if (!me.hand.includes(m.card)) throw new RuleError("You don't hold that card");
       ph.picks[seat] = m.card;
       if (waitingOn(s).length === 0) {
-        // all at once: everyone gives, then everyone receives
+        // all at once: everyone gives, then everyone receives — to the side the player picked (owner 2026-12-09)
         const live = living(s);
+        const to = (x: number) => (ph.dir === -1 ? prevLiving(s, x) : nextLiving(s, x));
         for (const p of live) take(p.hand, [ph.picks[p.seat]]);
-        for (const p of live) P(s, nextLiving(s, p.seat)).hand.push(ph.picks[p.seat]);
-        for (const p of live) emit(s, [nextLiving(s, p.seat)], "bhukamp_got", `${p.name} passes you ${NAME[ph.picks[p.seat]]}.`, { card: ph.picks[p.seat], from: p.seat });
-        for (const p of live) emit(s, [p.seat], "gave", `You passed ${NAME[ph.picks[p.seat]]} to ${P(s, nextLiving(s, p.seat)).name}.`, { to: nextLiving(s, p.seat), cards: [ph.picks[p.seat]] });
-        emit(s, "all", "bhukamp_done", "Everyone passes one card on.");
+        for (const p of live) P(s, to(p.seat)).hand.push(ph.picks[p.seat]);
+        for (const p of live) emit(s, [to(p.seat)], "bhukamp_got", `${p.name} passes you ${NAME[ph.picks[p.seat]]}.`, { card: ph.picks[p.seat], from: p.seat });
+        for (const p of live) emit(s, [p.seat], "gave", `You passed ${NAME[ph.picks[p.seat]]} to ${P(s, to(p.seat)).name}.`, { to: to(p.seat), cards: [ph.picks[p.seat]] });
+        emit(s, "all", "bhukamp_done", `Everyone passes one card to the ${sideName(ph.dir)}.`, { dir: ph.dir ?? 1 });
         toPass(s, ph.actor, 0, 2);
       }
       return s;
@@ -495,7 +507,8 @@ export function legalMoves(s: State, seat: number): Move[] {
       out.push({ kind: "pass" });
       for (const a of ACTIONS) {
         if (count(me.hand, a) < 2) continue;
-        if (a === "FAISLA" || a === "BHUKAMP") out.push({ kind: "play", card: a });
+        if (a === "FAISLA") out.push({ kind: "play", card: a });
+        if (a === "BHUKAMP") out.push({ kind: "play", card: a, dir: 1 }, { kind: "play", card: a, dir: -1 });
         else if (a === "TEER_KAMAN") for (const t of others) out.push({ kind: "teer_kaman", target: t });
         else for (const t of others) out.push({ kind: "play", card: a, target: t });
       }

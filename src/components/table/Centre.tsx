@@ -41,7 +41,8 @@ export function Said({ e, names }: { e: Ev; names: string[] }) {
   if (e.type === "play" && typeof d.seat === "number") {
     const who = names[d.seat], on = typeof d.target === "number" ? names[d.target] : undefined;
     const card = d.card ? CARD[d.card]?.name ?? d.card : e.msg.slice(`${who} plays `.length).replace(/\.$/, "").replace(on ? ` on ${on}` : "", "");
-    return <>{who} played {gold(card)}{on && <> on {on}</>}</>;
+    const side = (d as { dir?: number }).dir === -1 ? "right" : (d as { dir?: number }).dir === 1 ? "left" : null;
+    return <>{who} played {gold(card)}{on && <> on {on}</>}{side && <> · every card goes {side}</>}</>;
   }
   if (e.type === "pass") return <>{e.msg.replace(/ passes (\d) cards face down\.?$/, " passed $1")}</>;
   // [3.4] open vote: the latest vote, live — "Moon → Munna"
@@ -79,7 +80,7 @@ export function next(v: View): { big: string; hint?: string; mine: boolean } {
     case "turn": return ph.seat === v.you ? { big: "YOUR TURN", mine: true } : { big: `${nm(ph.seat)}'S TURN`, mine: false };
     case "pass": return ph.seat === v.you ? { big: "PASS 3 CARDS", mine: true } : { big: `${nm(ph.seat)} IS PASSING 3`, mine: false };
     case "vote": return { big: ph.final ? "FINAL VOTE" : "FAISLA · VOTE NOW", hint: `${Object.keys(ph.ballots).length} of ${living} voted`, mine: false };
-    case "bhukamp": return { big: "BHUKAMP · PICK 1 CARD", mine: false };
+    case "bhukamp": return { big: `BHUKAMP · 1 CARD ${ph.dir === -1 ? "RIGHT" : "LEFT"}`, mine: false };
     case "aim": return ph.shooter === v.you ? { big: "YOU ARE AIMING", mine: true } : { big: `${nm(ph.shooter)} IS AIMING`, mine: false };
     case "gift": return ph.seat === v.you ? { big: "GIVE YOUR VOTE", mine: true } : { big: `${nm(ph.seat)} GIVES A VOTE`, mine: false };
     case "over": return { big: "GAME OVER", mine: false };

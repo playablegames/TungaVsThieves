@@ -1,7 +1,7 @@
 // One test per rule in docs/RULES_ABSOLUTE.md — the test name starts with the rule number.
 import { describe, expect, it } from "vitest";
 import {
-  ACTIONS, type Card, closeVoteNow, legalMoves, living, move, newGame, nextLiving, RuleError, type State, TABLE, timeoutMove, tkRoles, view, waitingOn,
+  ACTIONS, type Card, closeVoteNow, legalMoves, living, move, newGame, nextLiving, prevLiving, RuleError, type State, TABLE, timeoutMove, tkRoles, view, waitingOn,
 } from "./game";
 import { int } from "./rng";
 
@@ -211,6 +211,21 @@ describe("3 · action cards", () => {
       expect(t.players[nextLiving(s, p.seat)].hand).toContain(picks[p.seat]);
     }
     expect(before[me].length).toBe(3);
+  });
+  it("3.6 Bhukamp (owner 2026-12-09): the player picks the side — to the right, every card goes the other way", () => {
+    const { s, me } = at(5, ["BHUKAMP", "BHUKAMP", "DAL_BADAL", "KUNDLI", "TALASHI"]);
+    let t = move(s, me, { kind: "play", card: "BHUKAMP", dir: -1 });
+    expect(t.phase.kind === "bhukamp" && t.phase.dir).toBe(-1);
+    const picks: Record<number, Card> = {};
+    for (const p of living(t)) picks[p.seat] = p.seat === me ? "DAL_BADAL" : p.hand[0];
+    for (const p of living(t)) t = move(t, p.seat, { kind: "bhukamp", card: picks[p.seat] });
+    // the Dal Badal went to the player on the right (prevLiving), not the next one
+    expect(t.events.some((e) => e.type === "gave" && e.to.includes(me) && (e.data as { to: number }).to === prevLiving(s, me))).toBe(true);
+    expect(t.events.some((e) => e.type === "bhukamp_got" && e.to.includes(prevLiving(s, me)) && (e.data as { from: number }).from === me)).toBe(true);
+    expect(t.events.find((e) => e.type === "bhukamp_done")!.msg).toContain("right");
+    // no side given (an old phone): to the left, as before
+    const u = move(s, me, { kind: "play", card: "BHUKAMP" });
+    expect(u.phase.kind === "bhukamp" && u.phase.dir).toBe(1);
   });
   it("3.7 Teer Kaman: exact role; 1 role at 4–6, 2 at 7–12; hit puts them out, miss puts you out", () => {
     expect(tkRoles(newGame(names(6), 1))).toBe(1);

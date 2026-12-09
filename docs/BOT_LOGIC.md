@@ -129,7 +129,9 @@ ruled-out one), then the remaining roles of the side I believe they're on.
   and makes me look like a villager (average and sharp thieves)
 - in the last round, a villager whose role I know — my read, **or what they told me** — holding a Stone
 
-## 7. Bhukamp (everyone passes 1 left, 1 right)
+## 7. Bhukamp (the player picks left or right; everyone passes 1 card that way — owner 2026-12-09)
+
+Playing it, a bot holding a Stone or Dal Badal picks the side of the neighbour it trusts more (rule below); otherwise either side.
 
 A Stone goes to the neighbour I trust more. For a villager that's the lower score; for a thief it's a partner it
 knows, otherwise the neighbour the table suspects more. Dal Badal follows the same rule. Other cards go either way.

@@ -159,6 +159,13 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
     for (let k = 1; k <= n; k++) { const p = view.players[(you + k) % n]; if (p?.alive) return p.name; }
     return "";
   })();
+  // (owner 2026-12-09) Bhukamp can go the other way: the nearest living player on your right
+  const prevName = (() => {
+    const n = view.players.length;
+    for (let k = 1; k <= n; k++) { const p = view.players[(you - k + n * k) % n]; if (p?.alive) return p.name; }
+    return "";
+  })();
+  const quakeTo = view.phase.kind === "bhukamp" && view.phase.dir === -1 ? prevName : nextName;
 
   const tapCard = (i: number) => {
     play("tap");
@@ -204,7 +211,7 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
     // choice to pass: only a turn where they played nothing shows "Passed"
     if (e.type === "turn") fresh[d.seat] = true;
     else if (e.type === "pass") { if (fresh[d.seat] && !(e.data as { auto?: boolean }).auto) doing[d.seat] = { kind: "pass", text: "Passed" }; fresh[d.seat] = false; }
-    else if (e.type === "play" && d.card) { fresh[d.seat] = false; doing[d.seat] = { kind: "play", card: d.card as Card, text: `${CARD[d.card as Card].name}${d.target !== undefined ? ` → ${who(d.target)}` : ""}` }; }
+    else if (e.type === "play" && d.card) { fresh[d.seat] = false; doing[d.seat] = { kind: "play", card: d.card as Card, text: `${CARD[d.card as Card].name}${d.target !== undefined ? ` → ${who(d.target)}` : ""}${(e.data as { dir?: number }).dir === -1 ? " ▶ right" : (e.data as { dir?: number }).dir === 1 ? " ◀ left" : ""}` }; }
     else if (e.type === "teer_kaman") { fresh[d.seat] = false; doing[d.seat] = { kind: d.hit ? "hit" : "miss", card: "TEER_KAMAN", text: `${d.hit ? "✓ Hit" : "✗ Missed"} ${who(d.target)}${d.roles?.length ? ` · ${d.roles.join("/")}` : ""}` }; }
     else if (e.type === "dal_badal") { fresh[d.seat] = false; doing[d.seat] = { kind: "dal", card: "DAL_BADAL", text: "Dal Badal" }; }
   }
@@ -388,11 +395,23 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
               <button key="quake"
                 className="tt-pop size-full truncate rounded-2xl bg-gradient-to-b from-[#f7c94a] to-[#e0a020] px-4 text-[16px] font-bold text-[#2a1404] shadow-[inset_0_1px_0_#ffe7a6,0_4px_0_#8a5a08] active:translate-y-0.5"
                 onClick={() => { play("tap"); const card = up[0]; setUp([]); onMove({ kind: "bhukamp", card }); }}>
-                {`Pass ${CARD[up[0]].name} to ${nextName}`}
+                {`Pass ${CARD[up[0]].name} to ${quakeTo}`}
               </button>
             </div>
           )}
-          {!open && (passReady || playReady) && (
+          {!open && playReady && !passReady && up[0] === "BHUKAMP" && (
+            // (owner 2026-12-09) Bhukamp: you pick the side every card goes
+            <div className="absolute inset-x-4 bottom-[12px] grid h-[46px] grid-cols-2 gap-2">
+              {([1, -1] as const).map((dir) => (
+                <button key={dir}
+                  className="tt-pop truncate rounded-2xl bg-gradient-to-b from-[#f7c94a] to-[#e0a020] px-2 text-[15px] font-bold text-[#2a1404] shadow-[inset_0_1px_0_#ffe7a6,0_4px_0_#8a5a08] active:translate-y-0.5"
+                  onClick={() => { play("tap"); setUp([]); onMove({ kind: "play", card: "BHUKAMP", dir }); }}>
+                  {dir === 1 ? `◀ Left to ${nextName}` : `Right to ${prevName} ▶`}
+                </button>
+              ))}
+            </div>
+          )}
+          {!open && (passReady || (playReady && up[0] !== "BHUKAMP")) && (
             <div className="absolute inset-x-4 bottom-[12px] h-[46px]">
               <button key={passReady ? "pass" : up[0]}
                 className="tt-pop size-full truncate rounded-2xl bg-gradient-to-b from-[#f7c94a] to-[#e0a020] px-4 text-[16px] font-bold text-[#2a1404] shadow-[inset_0_1px_0_#ffe7a6,0_4px_0_#8a5a08] active:translate-y-0.5"
@@ -416,7 +435,7 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
         )}
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (() => {
           const note_ = note && t !== null && t < note.until ? note.text
-            : quaking ? `Bhukamp · 1 card goes to ${nextName}`
+            : quaking ? `Bhukamp · 1 card goes to ${quakeTo}`
             : quakeDone ? "Waiting for the others"
             : dalPick ? "Tap the card you keep with Dal Badal" : null;
           if (note_) return <p className="pointer-events-none absolute inset-x-0 z-[2] text-center text-[12px] font-semibold text-[#ffe7a6] [text-shadow:0_1px_3px_#000]" style={{ top: HAND_TOP - 22 }}>{note_}</p>;

@@ -338,7 +338,7 @@ const talk = z.discriminatedUnion("t", [
 ]);
 /** the shape of a move from a phone; the rules then check whether it is legal */
 export const MoveSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("play"), card: z.enum(["FAISLA", "TALASHI", "KUNDLI", "HERA_PHERI", "BHUKAMP"]), target: seat.optional() }),
+  z.object({ kind: z.literal("play"), card: z.enum(["FAISLA", "TALASHI", "KUNDLI", "HERA_PHERI", "BHUKAMP"]), target: seat.optional(), dir: z.union([z.literal(1), z.literal(-1)]).optional() }),
   z.object({ kind: z.literal("teer_kaman"), target: seat }),
   z.object({ kind: z.literal("shoot"), roles: z.array(z.string().max(20)).min(1).max(2) }),
   z.object({ kind: z.literal("say"), talk }),

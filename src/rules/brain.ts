@@ -11,7 +11,7 @@
 import { next } from "./rng";
 import { canSpeak,
   type Action, type Ballot, type Card, canDalBadal, closeVoteNow, isStone, living, type Move, move, newGame, nextLiving, type Side,
-  type State, type Talk, tkRoles, waitingOn, ask, tell,
+  type State, type Talk, tkRoles, waitingOn, ask, tell, prevLiving, type Dir,
 } from "./game";
 
 const THIEF_ROLES = ["Chor", "Lootera", "Gunda", "Daku"];
@@ -996,14 +996,14 @@ function chooseTurn(b: Brain, s: State, r: R): Move {
     const bar = (mine === "V" ? (late ? 0.4 : 0.6) : (late ? 0.25 : 0.4) - (TRY.includes("j") ? 0.1 : 0)) - 0.15 * press - 0.3 * b.rate("tkGut"); // [14]
     if (!sits("TEER_KAMAN") && tkOdds(b, s, p, best) >= bar) return { kind: "teer_kaman", target: best };
   }
-  if (pair("BHUKAMP") && next(r) < 0.25) return { kind: "play", card: "BHUKAMP" };
+  if (pair("BHUKAMP") && next(r) < 0.25) return { kind: "play", card: "BHUKAMP", dir: quakeSide(b, s, p, r) };
   // [7] a pair played "just to do something", on whoever
   if (next(r) < b.rate("pairAct")) {
     const held = (["FAISLA", "KUNDLI", "TALASHI", "HERA_PHERI", "TEER_KAMAN", "BHUKAMP"] as Action[]).filter(pair);
     if (held.length && o.length) {
       const c = held[Math.floor(next(r) * held.length)], x = o[Math.floor(next(r) * o.length)];
       if (c === "TEER_KAMAN") return { kind: "teer_kaman", target: x };
-      return c === "FAISLA" || c === "BHUKAMP" ? { kind: "play", card: c } : { kind: "play", card: c, target: x };
+      return c === "BHUKAMP" ? { kind: "play", card: c, dir: quakeSide(b, s, p, r) } : c === "FAISLA" ? { kind: "play", card: c } : { kind: "play", card: c, target: x };
     }
   }
   return { kind: "pass" };
@@ -1190,6 +1190,17 @@ export function decide(b: Brain, s: State, r: R): Move {
     }
     default: throw new Error("nothing to decide");
   }
+}
+
+/** (owner 2026-12-09) Bhukamp: the player picks the side. Holding a Stone or Dal Badal, a bot sends it to the neighbour
+ *  it trusts more (BOT_LOGIC §7: a villager the less suspected one; a thief a partner it knows, else the more suspected
+ *  one); otherwise either side. */
+function quakeSide(b: Brain, s: State, p: Record<number, number>, r: R): Dir {
+  const L = nextLiving(s, b.seat), Rt = prevLiving(s, b.seat);
+  if (L === Rt) return 1;
+  const trust = (x: number) => (b.side(s) === "V" ? -(p[x] ?? 0.5) : b.known[x] && sideOf(b.known[x]) === "T" ? 9 : (p[x] ?? 0.5));
+  if (b.me(s).hand.some((c) => isStone(c) || c === "DAL_BADAL")) return trust(L) >= trust(Rt) ? 1 : -1;
+  return next(r) < 0.5 ? 1 : -1;
 }
 
 // ---------------------------------------------------------------- one whole game

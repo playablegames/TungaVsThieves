@@ -70,7 +70,7 @@ export function story(events: Ev[], names: string[]): StoryLine[] {
         break;
       }
       case "tie": push("Faisla: a tie, nobody out"); break;
-      case "bhukamp_done": push("Bhukamp: everyone passed one card on"); break;
+      case "bhukamp_done": push(`Bhukamp: everyone passed one card to the ${d.dir === -1 ? "right" : "left"}`); break;
       case "gave": { // the Stones' path (other cards stay quiet)
         const s = priv(e), stones = ((d.cards as string[]) ?? []).filter((c) => c in STONE);
         if (s !== null && stones.length) push(`${nm(s)} passed ${list(stones.map((c) => STONE[c]))} to ${nm(d.to)}`, "stone");
