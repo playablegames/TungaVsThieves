@@ -2,7 +2,7 @@
 // from a stored game. A server call has no memory between requests, so each call rebuilds every bot's brain from the
 // game's own log: it reads the OLD events quietly (beliefs only, no talk), then the NEW ones out loud (it may answer).
 // What a bot already said is read back from the log, so a rebuilt bot never says the same hunch twice.
-import { Brain, decide, desperate, reconsider, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
+import { Brain, decide, desperate, reconsider, voteEvidence, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
 import { next } from "@/rules/rng";
 import { ask, canSpeak, move, tell, type Move, type State, type Talk } from "@/rules/game";
 
@@ -87,6 +87,20 @@ export class BotTable {
       const best = said.filter((l) => l.prio === top);
       const l = best[Math.floor(next(this.r) * best.length)];
       s = move(s, l.seat, { kind: "say", talk: l.talk });
+    }
+    return s;
+  }
+
+  /** (owner 2026-12-09) a vote is open: a bot that hasn't voted yet says its hard evidence FIRST (at most 2 lines) */
+  evidence(s: State): State {
+    const ph = s.phase;
+    if (ph.kind !== "vote") return s;
+    let lines = 0;
+    for (const bot of this.bots) {
+      if (lines >= 2 || s.phase.kind !== "vote") break;
+      if (bot.seat in (s.phase.ballots as Record<number, unknown>) || !canSpeak(s, bot.seat)) continue;
+      const t = voteEvidence(this.brain(bot.seat, s), s);
+      if (t) { s = move(s, bot.seat, { kind: "say", talk: t }); lines++; }
     }
     return s;
   }

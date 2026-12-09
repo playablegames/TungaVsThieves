@@ -133,6 +133,7 @@ function settle(row: GameRow, s: State, from: number, bots = new BotTable(botSea
     s = bots.talk(s);
     s = bots.aimed(s);
     if (!INSTANT.has(s.phase.kind)) break;
+    s = bots.evidence(s);
     const auto = waitingOn(s).filter((x) => isAuto(row, x));
     if (!auto.length) break;
     for (const seat of auto) if (waitingOn(s).includes(seat)) s = move(s, seat, autoMove(row, bots, s, seat));

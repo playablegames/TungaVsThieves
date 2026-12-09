@@ -58,6 +58,16 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     ]);
     expect(seatClaims(g)).toEqual({ 1: ["Daku"] });
   });
+  it("(owner 2026-12-09) a Stone tag travels with the cards: Hera Pheri moves it from the robbed seat to the robber", () => {
+    const g = view([
+      ev(1, "say", "Shyam: I have the Bhadra Stone.", { seat: 2, talk: { t: "stone", target: 2, has: true, which: "BHADRA_STONE" } }),
+      ev(2, "announce", "Shyam is Kisaan", { seat: 2, about: 2, tag: { role: "Kisaan" } }),
+      ev(3, "play", "Golu plays Hera Pheri on Shyam.", { seat: 3, card: "HERA_PHERI", target: 2 }),
+    ]);
+    expect(seatClaims(g)).toEqual({ 2: ["Kisaan"], 3: ["Took Bhadra"] });
+    const h = view([...g.events, ev(4, "say", "Golu: I have no Stone.", { seat: 3, talk: { t: "stone", target: 3, has: false } })]);
+    expect(seatClaims(h)[3]).toEqual(["Took Bhadra", "No Stone"]); // the lie sits right next to the tag
+  });
   it("your own file: what you announced", () => {
     const g = view([ev(1, "announce", "I am Kisaan", { seat: 0, about: 0, tag: { role: "Kisaan" } })]);
     expect(chatLines(g, SELF).map((l) => `${l.lead} ${l.text}`)).toEqual(["You say: I am Kisaan"]);

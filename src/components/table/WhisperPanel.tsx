@@ -186,6 +186,13 @@ export function seatClaims(view: TableView): Record<number, string[]> {
     if (e.type === "announce" && d.tag && typeof d.about === "number") {
       if (d.tag.role) put(d.about, d.seat, "role", d.tag.role);
       if (d.tag.stone) put(d.about, d.seat, "stone", d.tag.stone === "NONE" ? "No Stone" : stone(d.tag.stone, true));
+    } else if (e.type === "play" && (d as { card?: string }).card === "HERA_PHERI" && typeof (d as { target?: number }).target === "number") {
+      // (owner 2026-12-09) the Stone tag travels with the cards: the robbed seat loses it, the robber gets "Took Bhadra"
+      const t = (d as { target: number }).target, had = by[t];
+      if (had) for (const [k, text] of [...had]) if (k.startsWith("stone:")) {
+        had.delete(k);
+        if (text !== "No Stone") put(d.seat, d.seat, "stone", text.startsWith("Took ") ? text : `Took ${text}`);
+      }
     } else if (e.type === "say" && d.talk) {
       const k = d.talk as { t: string; target?: number; role?: string; has?: boolean; which?: string };
       if (k.t === "claim" && k.role) put(d.seat, d.seat, "role", k.role);
