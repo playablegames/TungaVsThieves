@@ -21,7 +21,7 @@ export function GearButton({ onTap }: { onTap: () => void }) {
 export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [music, setM] = useState(musicOn);
   const [sound, setS] = useState(soundOn);
-  const [coach, setC] = useState(() => coachPref() === "on");
+  const [coach, setC] = useState(() => coachPref() !== "off");
   const row = (label: string, on: boolean, flip: () => void) => (
     <button onClick={flip} role="switch" aria-checked={on}
       className="flex h-14 w-full items-center justify-between rounded-2xl px-4 text-[16px] font-semibold text-[#ffe7a6] active:scale-[.98]"

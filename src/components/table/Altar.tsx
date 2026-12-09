@@ -49,8 +49,9 @@ export function AltarStill() {
   );
 }
 
-export function Altar({ view }: { view: TableView }) {
-  const over = view.phase.kind === "over";
+export function Altar({ view, go = true }: { view: TableView; go?: boolean }) {
+  // (owner 2026-12-09) at the end the Stones' journey plays first; the altar's flight waits for it (go)
+  const over = view.phase.kind === "over" && go;
   // the opening plays once, when the table opens at the very start (a table opened mid-game stays quiet)
   const [opening] = useState(() => atStart(view));
   const stone = useRef<(HTMLImageElement | null)[]>([]);

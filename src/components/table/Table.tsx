@@ -5,7 +5,7 @@
 // rises into your profile space. PLAY and PASS are the same move (owner 2026-11-21): raise a PAIR -> one gold button
 // plays it (CardPanel asks who); raise 2 different cards -> they are the 2 you keep, one gold button "Pass 3 to Riya".
 // No separate Pass button. Stones rise only on your own turn. One fixed design size (layout.ts) scaled to the phone.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { play } from "@/lib/sfx";
 import { type Card, type Move, type Talk } from "@/rules/game";
 import type { TableView } from "@/server/game";
@@ -32,6 +32,7 @@ import { H, HAND_TOP, W } from "./layout";
 import { Seats, type Move_ } from "./Seats";
 import { useTableSounds } from "./useTableSounds";
 import { VoteResult } from "./VoteResult";
+import { StoneReplay } from "./StoneReplay";
 import { liveCount, VoteSheet } from "./VoteSheet";
 import { MatEdge, VillageScene } from "./VillageScene";
 import "./table.css";
@@ -305,6 +306,15 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
   const lift = useKeyboardLift(scale);
   const chatShown = chatWith !== null && (decision === "" || decision === chatAt) && !open && !giving;
   const panelOn = chatShown || picking !== null;
+  // THE STONES' JOURNEY at the end (owner 2026-12-09); the end sheet's Replay button plays it again
+  const [replaying, setReplaying] = useState(true);
+  const [replayKey, setReplayKey] = useState(0);
+  const endReplay = useCallback(() => setReplaying(false), []);
+  useEffect(() => {
+    const again = () => { setReplaying(true); setReplayKey((k) => k + 1); };
+    window.addEventListener("tt-replay", again);
+    return () => window.removeEventListener("tt-replay", again);
+  }, []);
   // THE COACH (owner 2026-12-09): strategy at a bot table (everyone else is a bot), rules only with people
   const coachIsOn = useSyncExternalStore(subscribeCoach, coachOn, () => false); // the server can't see this phone's choice
   const botTable = bots.length > 0 && bots.length >= view.players.length - 1;
@@ -350,7 +360,8 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
           {/* (owner 2026-12-07 "why is timer twice") the clock lives only on the active player's seat */}
         </div>
 
-        <Altar view={view} />
+        <Altar view={view} go={!replaying} />
+        {view.phase.kind === "over" && replaying && <StoneReplay key={replayKey} view={view} onDone={endReplay} />}
         {!chatShown && <Centre view={view} now={t} words={words} onRoles={() => { play("tap"); setRolesOpen(true); }} />}
         <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} thinking={spot ? null : thinking} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims} saying={saying} bubbles={false}
           onSeat={!open && !giving && up.length === 0 ? (s) => { // (owner 2026-12-07) seats stay tappable in a vote: announce from there

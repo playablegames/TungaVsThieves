@@ -41,7 +41,7 @@ export const MAX_PLAYERS = 12;
 /** (owner 2026-12-09) talking on your own turn is a BOT rule only (canSpeak); people talk any time — kept for old phones */
 export const TALK_ON_TURN = "Talk on your turn";
 /** every phone opens on the village intro (IntroLayer: 6 beats of INTRO_BEATS); the first clock waits for it */
-export const INTRO_MS = 7_000;
+export const INTRO_MS = 2_500; // one intro beat (owner 2026-12-10)
 /** a human who times out this many decisions in a row gets a stand-in that plays safe (pass, no vote) */
 const AWAY_AFTER = 2;
 const BOT_SKILLS = ["average", "casual", "sharp"] as const;

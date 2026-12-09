@@ -5,7 +5,17 @@
 import { CardIcon, ROLE_BACK, roleArt } from "@/components/CardIcon";
 import type { Card } from "@/rules/game";
 import { isThiefRole, type Note } from "./knowledge";
-import { W, seatSpot } from "./layout";
+import { BOX_TOP, W, seatSpot } from "./layout";
+
+/** the centre box (Centre.tsx: 204 wide, ~160 tall from BOX_TOP). A seat beside it gets the strip between the box and
+ *  the edge for its chip + tags (width + shift so the strip's middle sits under it); other seats: null */
+const BOX_HALF = 102 + 6;
+function side(x: number, y: number): React.CSSProperties | undefined {
+  const top = y + 40, bottom = y + 120; // the chip + tags sit ~40-120 below the seat's middle
+  if (bottom < BOX_TOP - 4 || top > BOX_TOP + 176 || Math.abs(x - W / 2) < BOX_HALF) return undefined;
+  const [a, b] = x < W / 2 ? [4, W / 2 - BOX_HALF] : [W / 2 + BOX_HALF, W - 4];
+  return { width: b - a, transform: `translateX(${(a + b) / 2 - x}px)` };
+}
 
 /** the box's two shields (owner 2026-12-08): house = the village, mask = the thieves */
 export const sideBadge = (role: string) => (isThiefRole(role) ? "/art/badges/thieves.webp" : "/art/badges/tunga.webp");
@@ -161,9 +171,12 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                   className="absolute -left-[13px] top-1/2 h-[28px] w-auto -translate-y-1/2 drop-shadow-[0_2px_3px_rgba(0,0,0,.7)]" draggable={false} />
               )}
             </div>
+            {/* (owner 2026-12-10 "these tags are coming over the centre box") a side seat beside the box keeps its chip + tags
+                in the strip between the box and the screen edge; wraps instead of crossing the box */}
+            <div className="flex flex-col items-center" style={side(x, y)}>
             {doing[p.seat] && !me && (
-              <div className="tt-pop mt-[3px] flex max-w-[150px] items-center gap-1 rounded-full py-[2px] pl-[3px] pr-2 text-[12px] font-bold leading-[16px] shadow-[0_2px_6px_rgba(0,0,0,.65)]"
-                style={{ ...CHIP[doing[p.seat].kind], opacity: p.alive ? 1 : 0.7, translate: `${x < 79 ? 79 - x : x > W - 79 ? W - 79 - x : 0}px 0` }} key={doing[p.seat].text} aria-label={`${p.name}: ${doing[p.seat].text}`}>
+              <div className="tt-pop mt-[3px] flex max-w-[min(150px,100%)] items-center gap-1 rounded-full py-[2px] pl-[3px] pr-2 text-[12px] font-bold leading-[16px] shadow-[0_2px_6px_rgba(0,0,0,.65)]"
+                style={{ ...CHIP[doing[p.seat].kind], opacity: p.alive ? 1 : 0.7, translate: side(x, y) ? undefined : `${x < 79 ? 79 - x : x > W - 79 ? W - 79 - x : 0}px 0` }} key={doing[p.seat].text} aria-label={`${p.name}: ${doing[p.seat].text}`}>
                 {doing[p.seat].card ? <CardIcon c={doing[p.seat].card!} className="size-[16px] shrink-0" />
                   : <span className="grid size-[16px] shrink-0 place-items-center text-[11px]" aria-hidden>{doing[p.seat].kind === "pass" ? "⏭" : ""}</span>}
                 <span className="truncate">{doing[p.seat].text}</span>
@@ -171,7 +184,7 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
             )}
             {(claims[p.seat] ?? []).filter((t) => me || t !== notes[p.seat]?.role).length > 0 && (
               // (owner 2026-12-08) a TAG only for what someone CLAIMED (true or a lie): the role name, faint and dashed
-              <div className="relative z-[1] mt-0.5 flex max-w-[150px] flex-wrap justify-center gap-[2px]">{/* (owner 2026-12-09) tags never dim: "the tag information must always be there" */}
+              <div className={`relative z-[1] mt-0.5 flex justify-center gap-[2px] ${me ? "w-max max-w-[260px] flex-nowrap" : "max-w-[min(150px,100%)] flex-wrap"}`}>{/* your own tags: one line, clear of the bubble row */}{/* (owner 2026-12-09) tags never dim: "the tag information must always be there" */}
                 {(claims[p.seat] ?? []).filter((t) => me || t !== notes[p.seat]?.role).map((t) => t.startsWith("=") ? (
                   // (owner 2026-12-09) CONFIRMED (a Teer Kaman hit): solid, red for thieves, gold for villagers
                   <span key={t} className="max-w-[136px] truncate rounded-full px-1.5 text-[11px] font-bold leading-[16px]"
@@ -186,6 +199,7 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
             {notes[p.seat]?.cards && !me && (
               <div className="mt-0.5 max-w-[124px] truncate rounded-md bg-[#2a1d04e6] px-2 py-[1px] text-[10.5px] font-semibold text-[#f7bb1f] shadow-[inset_0_0_0_1px_rgba(247,187,31,.5)]">{notes[p.seat].cards}</div>
             )}
+            </div>
 
           </div>
         );

@@ -8,7 +8,7 @@ import type { TableView } from "@/server/game";
 type Ev = TableView["events"][number];
 export const SPOT_MS = 1600;
 /** (owner 2026-12-09) the village intro: 6 beats this long (the server's INTRO_MS holds the first clock for it) */
-export const INTRO_BEATS = 1150;
+export const INTRO_BEATS = 2200; // one beat (owner 2026-12-10: not 6 screens)
 /** the new-round banner; the clock waits for it */
 export const ROUND_MS = 2200;
 

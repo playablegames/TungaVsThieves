@@ -170,7 +170,27 @@ export function newGame(names: string[], seed: number): State {
   for (const p of s.players) emit(s, [p.seat], "role", `You are ${p.role} (${p.side === "V" ? "Team Tunga" : "Team Thieves"}).`, { role: p.role, side: p.side });
   // [1.8] a random player starts
   beginTurn(s, int(s, n));
+  // (owner 2026-12-09 "full journey replay") where each Stone starts — a server-only record (to: [], no phone sees it in
+  // play); the end shows every Stone's journey from these
+  for (const [card, at] of Object.entries(stoneSpots(s))) emit(s, [], "stone_move", "", { card, from: null, to: at, how: "deal" });
   return s;
+}
+
+/** where each Stone is: a seat, or the pile / draw pile / discard */
+export type Spot = number | "pile" | "deck" | "discard";
+export function stoneSpots(s: State): Record<string, Spot> {
+  const out: Record<string, Spot> = {};
+  for (const c of ["TUNGA_STONE", "BHADRA_STONE"] as Card[]) {
+    const p = s.players.find((q) => q.hand.includes(c));
+    out[c] = p ? p.seat : s.pile.includes(c) ? "pile" : s.deck.includes(c) ? "deck" : "discard";
+  }
+  return out;
+}
+/** log every Stone that changed place in one move (server-only, to: []) — what moved it: a pass, a card, a vote */
+function logStones(t: State, before: Record<string, Spot>, how: string): State {
+  const after = stoneSpots(t);
+  for (const card of Object.keys(after)) if (after[card] !== before[card]) emit(t, [], "stone_move", "", { card, from: before[card], to: after[card], how });
+  return t;
 }
 
 // ---------------------------------------------------------------- flow
@@ -553,16 +573,22 @@ export function timeoutMove(s: State, seat: number): Move {
 /** [3.4] the vote's clock ran out (or everyone voted and the table went quiet): count it. The server decides WHEN. */
 export function closeVoteNow(state: State): State {
   if (state.phase.kind !== "vote") throw new RuleError("No vote is open");
-  const s = clone(state);
+  const s = clone(state), before = stoneSpots(state);
   for (const p of living(s)) if (!((s.phase as { ballots: Record<number, Ballot> }).ballots[p.seat])) (s.phase as { ballots: Record<number, Ballot> }).ballots[p.seat] = { for: null, extra: false }; // no vote in time = no vote
   closeVote(s);
-  return s;
+  return logStones(s, before, "FAISLA");
 }
 
 /** one entry point for every move, gifts included */
 export function move(s: State, seat: number, m: Move): State {
   if (m.kind === "say") return say(s, seat, m.talk);
-  return m.kind === "gift" ? gift(s, seat, m.to) : apply(s, seat, m);
+  const before = stoneSpots(s), n0 = s.events.length;
+  const t = m.kind === "gift" ? gift(s, seat, m.to) : apply(s, seat, m);
+  // what moved the Stones: a card played, a pass, a Bhukamp, or a vote / shot that put someone out (their cards go on)
+  const fresh = t.events.slice(n0).filter((e) => e.to === "all").map((e) => e.type);
+  const how = m.kind === "play" ? m.card : m.kind === "give" ? "pass" : m.kind === "bhukamp" ? "BHUKAMP" : m.kind === "shoot" ? "TEER_KAMAN" : m.kind === "dal_badal" ? "DAL_BADAL"
+    : fresh.includes("out") ? "FAISLA" : m.kind;
+  return logStones(t, before, how);
 }
 
 /** WHO MAY TALK NOW (owner 2026-12-09: "people should speak and say on their own turn only"). Your turn (and the pass
@@ -659,7 +685,7 @@ export function view(s: State, seat: number) {
     // (owner 2026-12-09 "show who was who and what happened") once the game is over: the whole game's public moves AND
     // everyone's secret results, for the end story — kept apart from `events` so nothing on the table reads them as yours.
     // Never whispers, reports or the server's analytics.
-    ...(over ? { story: s.events.filter((e) => e.to === "all" || (e.to.length > 0 && STORY_PRIVATE.has(e.type))) } : {}),
+    ...(over ? { story: s.events.filter((e) => e.to === "all" || (e.to.length > 0 && STORY_PRIVATE.has(e.type)) || e.type === "stone_move") } : {}),
   };
 }
 

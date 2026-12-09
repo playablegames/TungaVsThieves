@@ -8,7 +8,7 @@
 // Invite friends, Start the game, one below another. The start: the cards flip to their backs (no table spin: owner 2026-11-24).
 // Voice safety: your mic starts OFF; tap a person to mute them for yourself, report them, or (host) remove them.
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { play, unlockOnFirstTap } from "@/lib/sfx";
 import { setMood, startMusicOnFirstTap, stopMusic } from "@/lib/music";
@@ -19,7 +19,6 @@ import { AltarStill } from "./Altar";
 import { MatEdge, VillageScene } from "./VillageScene";
 import { Seats } from "./Seats";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
-import { coachPref, setCoachPrefLive, subscribeCoach } from "@/lib/coach";
 import { MicButton, REPORT_REASONS, useScale, type VoiceControls } from "./Table";
 
 const gold = "inset 0 0 0 1.5px rgba(247,187,31,.6)";
@@ -45,8 +44,6 @@ export function WaitingRoom({ state, token, onStarted, voice, spinning = false }
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [settings, setSettings] = useState(false);
-  // THE COACH (owner 2026-12-09): asked once, in the first lobby on this phone
-  const askCoach = useSyncExternalStore(subscribeCoach, () => coachPref() === null, () => false);
   // the start: 0-700ms the cards flip (faces -> backs at the half)
   const [backs, setBacks] = useState(false);
   useEffect(() => {
@@ -179,21 +176,7 @@ export function WaitingRoom({ state, token, onStarted, voice, spinning = false }
           onClose={() => setOpen(null)} />
       )}
       {settings && <SettingsSheet onClose={() => setSettings(false)} />}
-      {askCoach && !spinning && (
-        <div className="absolute inset-0 z-[40] grid place-items-center bg-[#021230b3] px-6" role="dialog" aria-label="Coach">
-          <div className="tt-pop w-full max-w-[320px] rounded-2xl p-5 text-center shadow-[inset_0_0_0_1.5px_#f7bb1f,0_18px_40px_rgba(0,0,0,.7)]"
-            style={{ background: "linear-gradient(rgba(12,44,107,.98), rgba(2,18,48,.98))" }}>
-            <p className="font-[family-name:var(--font-cinzel)] text-[16px] font-bold tracking-[3px] text-[#f7bb1f]">NEW HERE?</p>
-            <p className="mt-2 text-[14px] text-[#ffe7a6]">A coach can give you one tip at a time above your cards.</p>
-            <div className="mt-4 flex flex-col gap-2.5">
-              <button onClick={() => { play("tap"); setCoachPrefLive("on"); }}
-                className="h-12 w-full rounded-2xl bg-gradient-to-b from-[#f7c94a] to-[#e0a020] text-[16px] font-bold text-[#2a1404] shadow-[inset_0_1px_0_#ffe7a6,0_4px_0_#8a5a08] active:translate-y-0.5">Coach me</button>
-              <button onClick={() => { play("tap"); setCoachPrefLive("off"); }}
-                className="h-12 w-full rounded-2xl text-[15px] font-semibold text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.45)] active:scale-[.98]">Trust me bro, I&apos;m pro</button>
-            </div>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 }

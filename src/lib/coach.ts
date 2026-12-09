@@ -12,7 +12,7 @@ export function setCoachPref(v: CoachPref) { try { localStorage.setItem(PREF, v)
 export function coachGames(): number { try { return Number(localStorage.getItem(GAMES) ?? 0) || 0; } catch { return 0; } }
 export function bumpCoachGames() { try { localStorage.setItem(GAMES, String(coachGames() + 1)); } catch {} }
 /** the coach talks: switched on, and fewer than 5 finished games since */
-export function coachOn(): boolean { return coachPref() === "on" && coachGames() < COACH_GAMES; }
+export function coachOn(): boolean { return coachPref() !== "off" && coachGames() < COACH_GAMES; } // (owner 2026-12-10) no question screen: on for the first games, Settings turns it off
 
 // read with useSyncExternalStore: the server never sees this phone's choice (no hydration mismatch)
 const listeners = new Set<() => void>();

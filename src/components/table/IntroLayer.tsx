@@ -21,12 +21,8 @@ export function freshDeal(events: Ev[]): boolean {
 }
 
 const BEATS: { text: string; sub?: string; art: "moon" | "tunga" | "thieves" | "stones" | "roles" | "cards" }[] = [
-  { text: "You've entered the village…", sub: "Night falls on the courtyard", art: "moon" },
-  { text: "Villagers protect the Stones", art: "tunga" },
-  { text: "Thieves steal them", art: "thieves" },
-  { text: "The Stones are hidden", sub: "Tunga and Bhadra, somewhere in a hand", art: "stones" },
-  { text: "Role cards are shuffled", sub: "Yours is on your seat — keep it secret", art: "roles" },
-  { text: "Action cards are dealt", sub: "Pairs play · the rest pass on", art: "cards" },
+  // (owner 2026-12-10 "bombard the player with 7 screens at the start") ONE beat, ~2 s — no more
+  { text: "You've entered the village…", sub: "Villagers protect the Stones · Thieves steal them", art: "moon" },
 ];
 
 function Art({ art }: { art: (typeof BEATS)[number]["art"] }) {
