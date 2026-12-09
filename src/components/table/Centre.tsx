@@ -80,7 +80,8 @@ export function next(v: View): { big: string; hint?: string; mine: boolean } {
     case "turn": return ph.seat === v.you ? { big: "YOUR TURN", mine: true } : { big: `${nm(ph.seat)}'S TURN`, mine: false };
     case "pass": return ph.seat === v.you ? { big: "PASS 3 CARDS", mine: true } : { big: `${nm(ph.seat)} IS PASSING 3`, mine: false };
     case "vote": return { big: ph.final ? "FINAL VOTE" : "FAISLA · VOTE NOW", hint: `${Object.keys(ph.ballots).length} of ${living} voted`, mine: false };
-    case "bhukamp": return { big: `BHUKAMP · 1 CARD ${ph.dir === -1 ? "RIGHT" : "LEFT"}`, mine: false };
+    case "bhukamp": return ph.actor === v.you ? { big: "PICK 1 CARD TO PASS", hint: `everyone's ${ph.dir === -1 ? "right" : "left"} card goes ${ph.dir === -1 ? "right" : "left"}`, mine: true }
+      : { big: `${nm(ph.actor)} PICKS A CARD`, hint: `everyone's ${ph.dir === -1 ? "right" : "left"} card goes ${ph.dir === -1 ? "right" : "left"}`, mine: false };
     case "aim": return ph.shooter === v.you ? { big: "YOU ARE AIMING", mine: true } : { big: `${nm(ph.shooter)} IS AIMING`, mine: false };
     case "gift": return ph.seat === v.you ? { big: "GIVE YOUR VOTE", mine: true } : { big: `${nm(ph.seat)} GIVES A VOTE`, mine: false };
     case "over": return { big: "GAME OVER", mine: false };

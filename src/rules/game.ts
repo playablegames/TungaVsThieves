@@ -326,7 +326,8 @@ export function waitingOn(s: State): number[] {
     case "turn": case "pass": case "gift": return [ph.seat];
     case "aim": return [ph.shooter];
     case "vote": return living(s).filter((p) => !(p.seat in ph.ballots)).map((p) => p.seat);
-    case "bhukamp": return living(s).filter((p) => !(p.seat in ph.picks)).map((p) => p.seat);
+    // (owner 2026-12-09) only the Bhukamp player chooses; everyone else's left / right card goes by itself
+    case "bhukamp": return ph.actor in ph.picks ? [] : [ph.actor];
     case "over": return [];
   }
 }
@@ -432,6 +433,9 @@ export function apply(state: State, seat: number, m: Move): State {
       if (m.kind !== "bhukamp") throw new RuleError("Choose a card to pass");
       if (!me.hand.includes(m.card)) throw new RuleError("You don't hold that card");
       ph.picks[seat] = m.card;
+      // (owner 2026-12-09 "left for everyone or right for everyone and no one has a choice; their left or right card will
+      // automatically travel; only the Bhukamp holder has a choice") everyone else: the card on that side of their hand
+      for (const p of living(s)) if (p.seat !== ph.actor) ph.picks[p.seat] = ph.dir === -1 ? p.hand[p.hand.length - 1] : p.hand[0];
       if (waitingOn(s).length === 0) {
         // all at once: everyone gives, then everyone receives — to the side the player picked (owner 2026-12-09)
         const live = living(s);

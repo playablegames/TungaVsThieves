@@ -51,7 +51,7 @@ export function useTableSounds(view: TableView, left: number | null) {
   const waitingOnMe = (ph.kind === "turn" || ph.kind === "pass" || ph.kind === "gift") ? ph.seat === you
     : ph.kind === "aim" ? ph.shooter === you
     : ph.kind === "vote" ? !(you in ph.ballots) && view.players[you]?.alive === true
-    : ph.kind === "bhukamp" ? !(you in ph.picks) && view.players[you]?.alive === true : false;
+    : ph.kind === "bhukamp" ? ph.actor === you && !(you in ph.picks) : false;
 
   // browsers only allow sound after a tap: the first tap anywhere wakes the effects and the music
   useEffect(() => { unlockOnFirstTap(); startMusicOnFirstTap(); return () => stopMusic(); }, []);

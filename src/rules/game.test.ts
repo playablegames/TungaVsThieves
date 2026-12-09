@@ -79,7 +79,7 @@ describe("2 · a turn", () => {
   it("2.4 PLAY: pass all 3 left, then draw 2", () => {
     const { s, me } = at(5, ["BHUKAMP", "BHUKAMP", "TALASHI", "KUNDLI", "TUNGA_STONE"]);
     let t = move(s, me, { kind: "play", card: "BHUKAMP" });
-    for (const p of living(t)) t = move(t, p.seat, { kind: "bhukamp", card: t.players[p.seat].hand[0] });
+    t = move(t, me, { kind: "bhukamp", card: t.players[me].hand[0] }); // only the Bhukamp player picks (owner 2026-12-09)
     expect(t.players[me].hand.length).toBe(2);
     expect(t.pile.length).toBe(0); // the next player has picked it up
     expect(t.players[turnSeat(t)].hand.length).toBe(5);
@@ -200,30 +200,24 @@ describe("3 · action cards", () => {
     expect(living(t).length).toBe(4);
     expect(t.events.some((e) => e.type === "tie")).toBe(true);
   });
-  it("3.6 Bhukamp: everyone passes 1 card (any card) to the next player, all at once", () => {
-    const { s, me } = at(5, ["BHUKAMP", "BHUKAMP", "DAL_BADAL", "KUNDLI", "TALASHI"]);
-    let t = move(s, me, { kind: "play", card: "BHUKAMP" });
-    const before = t.players.map((p) => [...p.hand]);
-    const picks: Record<number, Card> = {};
-    for (const p of living(t)) { picks[p.seat] = p.seat === me ? "DAL_BADAL" : p.hand[0]; }
-    for (const p of living(t)) t = move(t, p.seat, { kind: "bhukamp", card: picks[p.seat] });
-    for (const p of living(s)) if (p.seat !== me && nextLiving(s, p.seat) !== me && p.seat !== nextLiving(s, me)) {
-      expect(t.players[nextLiving(s, p.seat)].hand).toContain(picks[p.seat]);
+  it("3.6 Bhukamp (owner 2026-12-09): the player picks the side and any card; everyone else's card on that side goes by itself", () => {
+    for (const dir of [1, -1] as const) {
+      const { s, me } = at(5, ["BHUKAMP", "BHUKAMP", "DAL_BADAL", "KUNDLI", "TALASHI"]);
+      let t = move(s, me, { kind: "play", card: "BHUKAMP", dir });
+      expect(t.phase.kind === "bhukamp" && t.phase.dir).toBe(dir);
+      expect(waitingOn(t)).toEqual([me]); // nobody else chooses
+      const other = living(t).find((p) => p.seat !== me)!;
+      expect(() => move(t, other.seat, { kind: "bhukamp", card: other.hand[0] })).toThrow(RuleError);
+      const goes = Object.fromEntries(living(t).filter((p) => p.seat !== me).map((p) => [p.seat, dir === -1 ? p.hand.at(-1)! : p.hand[0]]));
+      t = move(t, me, { kind: "bhukamp", card: "DAL_BADAL" });
+      const to = (x: number) => (dir === -1 ? prevLiving(s, x) : nextLiving(s, x));
+      const got = (x: number) => t.events.find((e) => e.type === "bhukamp_got" && e.to !== "all" && e.to.includes(to(x)) && (e.data as { from: number }).from === x)!;
+      expect((got(me).data as { card: Card }).card).toBe("DAL_BADAL");
+      for (const [x, c] of Object.entries(goes)) expect((got(Number(x)).data as { card: Card }).card).toBe(c);
+      expect(t.events.find((e) => e.type === "bhukamp_done")!.msg).toContain(dir === -1 ? "right" : "left");
     }
-    expect(before[me].length).toBe(3);
-  });
-  it("3.6 Bhukamp (owner 2026-12-09): the player picks the side — to the right, every card goes the other way", () => {
+    // no side given (an old phone): to the left
     const { s, me } = at(5, ["BHUKAMP", "BHUKAMP", "DAL_BADAL", "KUNDLI", "TALASHI"]);
-    let t = move(s, me, { kind: "play", card: "BHUKAMP", dir: -1 });
-    expect(t.phase.kind === "bhukamp" && t.phase.dir).toBe(-1);
-    const picks: Record<number, Card> = {};
-    for (const p of living(t)) picks[p.seat] = p.seat === me ? "DAL_BADAL" : p.hand[0];
-    for (const p of living(t)) t = move(t, p.seat, { kind: "bhukamp", card: picks[p.seat] });
-    // the Dal Badal went to the player on the right (prevLiving), not the next one
-    expect(t.events.some((e) => e.type === "gave" && e.to !== "all" && e.to.includes(me) && (e.data as { to: number }).to === prevLiving(s, me))).toBe(true);
-    expect(t.events.some((e) => e.type === "bhukamp_got" && e.to !== "all" && e.to.includes(prevLiving(s, me)) && (e.data as { from: number }).from === me)).toBe(true);
-    expect(t.events.find((e) => e.type === "bhukamp_done")!.msg).toContain("right");
-    // no side given (an old phone): to the left, as before
     const u = move(s, me, { kind: "play", card: "BHUKAMP" });
     expect(u.phase.kind === "bhukamp" && u.phase.dir).toBe(1);
   });

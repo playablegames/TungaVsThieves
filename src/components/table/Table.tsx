@@ -51,7 +51,7 @@ function activeSeats(v: TableView): number[] {
   switch (ph.kind) {
     case "turn": case "pass": case "gift": return [ph.seat];
     case "aim": return [ph.shooter];
-    case "bhukamp": return v.players.filter((p) => p.alive && !(p.seat in ph.picks)).map((p) => p.seat);
+    case "bhukamp": return ph.actor in ph.picks ? [] : [ph.actor]; // (owner 2026-12-09) only the Bhukamp player picks
     case "vote": return v.players.filter((p) => p.alive && !(p.seat in ph.ballots)).map((p) => p.seat);
     default: return [];
   }
@@ -129,8 +129,10 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
   const voting = view.phase.kind === "vote" && Boolean(me?.alive);
   const passing = view.phase.kind === "pass" && view.phase.seat === you; // after Faisla / a hit / Dal Badal: choose what you pass
   // [3.6] Bhukamp: every living player raises ONE card for the next player; picks are secret until all have picked
-  const quaking = view.phase.kind === "bhukamp" && Boolean(me?.alive) && !(String(you) in view.phase.picks);
+  // (owner 2026-12-09) only the player who played it picks a card; everyone else's left / right card goes by itself
+  const quaking = view.phase.kind === "bhukamp" && view.phase.actor === you && !(String(you) in view.phase.picks);
   const quakeDone = view.phase.kind === "bhukamp" && Boolean(me?.alive) && !quaking;
+  const quakeSide = view.phase.kind === "bhukamp" && view.phase.dir === -1 ? "right" : "left";
   const giving = view.phase.kind === "gift" && view.phase.seat === you; // [5.5] you are out: give the extra vote
   // (owner 2026-12-05) a decision for you starts while you chat: the chat folds so your cards come back (words kept).
   // `decision` names the decision on now; a chat opened DURING it stays open.
@@ -436,7 +438,7 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (() => {
           const note_ = note && t !== null && t < note.until ? note.text
             : quaking ? `Bhukamp · 1 card goes to ${quakeTo}`
-            : quakeDone ? "Waiting for the others"
+            : quakeDone ? (view.phase.kind === "bhukamp" && view.phase.actor !== you ? `Bhukamp · your ${quakeSide} card goes to ${quakeTo}` : "Waiting…")
             : dalPick ? "Tap the card you keep with Dal Badal" : null;
           if (note_) return <p className="pointer-events-none absolute inset-x-0 z-[2] text-center text-[12px] font-semibold text-[#ffe7a6] [text-shadow:0_1px_3px_#000]" style={{ top: HAND_TOP - 22 }}>{note_}</p>;
           return null; // (owner 2026-12-06) no message line: every message lives in the bubbles
