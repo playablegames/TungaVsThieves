@@ -89,7 +89,7 @@ describe("the lobby", () => {
     await fails(joinRoom(code, "Late"), 409);
     expect((await joinRoom(code, "Vik")).token).toBe(vik); // a player can still take their own seat back
     // the first clock waits for the intro on every phone
-    expect(r.deadline!).toBeGreaterThanOrEqual(Date.now() + 7_000);
+    expect(r.deadline!).toBeGreaterThanOrEqual(Date.now() + 2_000); // INTRO_MS (one beat since owner 2026-12-10)
   });
 
   it("the table is full at 12", async () => {

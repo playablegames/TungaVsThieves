@@ -6,6 +6,30 @@ import { CardIcon, ROLE_BACK, roleArt } from "@/components/CardIcon";
 import type { Card } from "@/rules/game";
 import { isThiefRole, type Note } from "./knowledge";
 import { BOX_TOP, W, seatSpot } from "./layout";
+import type { Slot, Slots } from "./WhisperPanel";
+
+/** your own knowledge of their Stone (Talashi, a pass, a Hera Pheri on you) CONFIRMS the Stone slot */
+function withNote(slot: Slot | undefined, note: string | undefined): Slot | undefined {
+  if (!note) return slot;
+  const m = /(Tunga|Bhadra)/g, seen = note.match(m);
+  const now = seen ? seen.join(" + ") : "No Stone";
+  const claim = slot?.now?.replace(/^Took /, "");
+  return { now, sure: true, was: claim && claim !== now ? slot!.now : undefined };
+}
+function SlotRow({ label, slot, bare = false }: { label: string; slot: Slot; bare?: boolean }) {
+  const thief = slot.sure && label === "ROLE" && slot.now!.split("/").some(isThiefRole);
+  return (
+    <div className="flex max-w-full items-center gap-1 leading-[16px]" aria-label={`${label}: ${slot.now ?? "unknown"}${slot.sure ? " (confirmed)" : slot.now ? " (claimed)" : ""}${slot.was ? `, was ${slot.was}` : ""}`}>
+      {!bare && <span className="shrink-0 text-[8.5px] font-bold tracking-[.8px] text-[#ffe7a6] opacity-75 [text-shadow:0_1px_2px_#000]">{label}</span>}
+      {slot.was && <span className="min-w-0 shrink truncate text-[10.5px] font-semibold text-[#ffe7a6] line-through opacity-60 [text-shadow:0_1px_2px_#000]">{slot.was}</span>}
+      {slot.now && (slot.sure ? (
+        <span className="min-w-0 truncate rounded-full px-1.5 text-[11px] font-bold" style={thief ? { background: "#e8434b", color: "#fff" } : { background: "#f7bb1f", color: "#2a1404" }}>✓ {slot.now}</span>
+      ) : (
+        <span className="min-w-0 truncate rounded-full border border-dashed border-[#ffe7a6b0] bg-[#021230eb] px-1.5 text-[11px] font-semibold italic text-[#ffe7a6]">{slot.now}{slot.now.startsWith("Not ") ? "" : "?"}</span>
+      ))}
+    </div>
+  );
+}
 
 /** the centre box (Centre.tsx: 204 wide, ~160 tall from BOX_TOP). A seat beside it gets the strip between the box and
  *  the edge for its chip + tags (width + shift so the strip's middle sits under it); other seats: null */
@@ -65,7 +89,7 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
   /** what only YOU know about them, kept all game (knowledge.ts): role from Kundli / Teer Kaman, cards seen or passed */
   notes?: Record<number, Note>;
   /** ANNOUNCED (owner 2026-12-07): a role or Stone said out loud about them, with who said it — "Daku · Moon" */
-  claims?: Record<number, string[]>;
+  claims?: Record<number, Slots>;
   /** they whispered just now (everyone sees THAT, never what) */
   whispering?: number[];
   /** whispers from them you haven't opened */
@@ -176,29 +200,24 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
             <div className="flex flex-col items-center" style={side(x, y)}>
             {doing[p.seat] && !me && (
               <div className="tt-pop mt-[3px] flex max-w-[min(150px,100%)] items-center gap-1 rounded-full py-[2px] pl-[3px] pr-2 text-[12px] font-bold leading-[16px] shadow-[0_2px_6px_rgba(0,0,0,.65)]"
-                style={{ ...CHIP[doing[p.seat].kind], opacity: p.alive ? 1 : 0.7, translate: side(x, y) ? undefined : `${x < 79 ? 79 - x : x > W - 79 ? W - 79 - x : 0}px 0` }} key={doing[p.seat].text} aria-label={`${p.name}: ${doing[p.seat].text}`}>
+                style={{ ...CHIP[doing[p.seat].kind], opacity: p.alive ? 1 : 0.7, translate: side(x, y) ? undefined : `${x < 79 ? 79 - x : x > W - 79 ? W - 79 - x : 0}px 0` }} key={doing[p.seat].text} aria-label={`${p.name}: ${doing[p.seat].kind === "pass" ? `passed ${doing[p.seat].text} cards` : doing[p.seat].text}`}>
                 {doing[p.seat].card ? <CardIcon c={doing[p.seat].card!} className="size-[16px] shrink-0" />
                   : <span className="grid size-[16px] shrink-0 place-items-center text-[11px]" aria-hidden>{doing[p.seat].kind === "pass" ? "⏭" : ""}</span>}
                 <span className="truncate">{doing[p.seat].text}</span>
               </div>
             )}
-            {(claims[p.seat] ?? []).filter((t) => me || t !== notes[p.seat]?.role).length > 0 && (
-              // (owner 2026-12-08) a TAG only for what someone CLAIMED (true or a lie): the role name, faint and dashed
-              <div className={`relative z-[1] mt-0.5 flex justify-center gap-[2px] ${me ? "w-max max-w-[260px] flex-nowrap" : "max-w-[min(150px,100%)] flex-wrap"}`}>{/* your own tags: one line, clear of the bubble row */}{/* (owner 2026-12-09) tags never dim: "the tag information must always be there" */}
-                {(claims[p.seat] ?? []).filter((t) => me || t !== notes[p.seat]?.role).map((t) => t.startsWith("=") ? (
-                  // (owner 2026-12-09) CONFIRMED (a Teer Kaman hit): solid, red for thieves, gold for villagers
-                  <span key={t} className="max-w-[136px] truncate rounded-full px-1.5 text-[11px] font-bold leading-[16px]"
-                    style={t.slice(1).split("/").some(isThiefRole) ? { background: "#e8434b", color: "#fff" } : { background: "#f7bb1f", color: "#2a1404" }}
-                    aria-label={`Confirmed: ${t.slice(1)}`}>✓ {t.slice(1)}</span>
-                ) : (
-                  <span key={t} className="max-w-[136px] truncate rounded-full border border-dashed border-[#ffe7a6b0] bg-[#021230eb] px-1.5 text-[11px] font-semibold italic leading-[16px] text-[#ffe7a6]"
-                    aria-label={`Claimed: ${t}`}>{t}</span>
-                ))}
-              </div>
-            )}
-            {notes[p.seat]?.cards && !me && (
-              <div className="mt-0.5 max-w-[124px] truncate rounded-md bg-[#2a1d04e6] px-2 py-[1px] text-[10.5px] font-semibold text-[#f7bb1f] shadow-[inset_0_0_0_1px_rgba(247,187,31,.5)]">{notes[p.seat].cards}</div>
-            )}
+            {/* (owner 2026-12-10) THE 3-SLOT SEAT: slot 1 = the chip above; slot 2 = ROLE, slot 3 = STONE — newest only,
+                the one it replaced struck through when they clash; solid = confirmed, dashed = a claim */}
+            {(() => {
+              const sl = claims[p.seat] ?? {};
+              // a role you have SEEN (Kundli / hit) is the open card itself: no role slot
+              const role = !me && notes[p.seat]?.role ? undefined : sl.role;
+              const stone = !me ? withNote(sl.stone, notes[p.seat]?.cards) : sl.stone;
+              if (!role && !stone) return null;
+              const rows = [role && <SlotRow key="r" label="ROLE" slot={role} bare={me} />, stone && <SlotRow key="s" label="STONE" slot={stone} bare={me} />];
+              // your own seat: left of your card (below it is the bubble row, right of it the clock)
+              return me ? <div className="absolute right-[calc(50%+38px)] -top-[10px] z-[4] flex w-max max-w-[84px] flex-col items-end gap-[3px]">{rows}</div> : <div className="mt-0.5 flex max-w-full flex-col items-center gap-[2px]">{rows}</div>;
+            })()}
             </div>
 
           </div>

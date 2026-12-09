@@ -206,48 +206,76 @@ export function chatList(view: TableView, extra: ChatKey[] = []): ChatKey[] {
 
 /** ANNOUNCED ON THE SEAT (owner 2026-12-07): a role or Stone said out loud about a player, with who said it — each
  *  speaker's newest claim of each kind. A lie looks the same as the truth. */
-export function seatClaims(view: TableView): Record<number, string[]> {
-  // (owner 2026-12-08) ONLY the role / Stone named, never who said it ("Kisaan · Pappu" read as a person's name);
-  // one tag per thing claimed, newest last
-  const by: Record<number, Map<string, string>> = {};
-  const put = (t: number, _who: number, kind: string, text: string) => { const k = `${kind}:${text}`; (by[t] ??= new Map()).delete(k); by[t].set(k, text); };
+/** THE 3-SLOT SEAT (owner 2026-12-10): under every seat, always in the same place —
+ *  1. the last action (Table's `doing`), 2. ROLE, 3. STONE. Each slot shows only the NEWEST thing said or shown;
+ *  the one it replaced stays struck through beside it when they clash, so a lie shows. `sure` = confirmed (a Teer
+ *  Kaman HIT for the role; for the Stone, your own knowledge — Seats adds it from your notes). */
+export interface Slot { now?: string; was?: string; sure?: boolean }
+export interface Slots { role?: Slot; stone?: Slot }
+const NOT = "Not ";
+function roleSlot(h: string[]): Slot | undefined {
+  if (!h.length) return undefined;
+  const pos = h.filter((x) => !x.startsWith("=") && !x.startsWith(NOT));
+  const conf = [...h].reverse().find((x) => x.startsWith("="));
+  if (conf) { // confirmed: it stays; a claim that said otherwise is the lie, struck
+    const now = conf.slice(1), lie = [...pos].reverse().find((x) => !now.split("/").includes(x));
+    return { now, sure: true, was: lie };
+  }
+  const now = h[h.length - 1];
+  if (now.startsWith(NOT)) { // a MISS: a claim it rules out is struck
+    const out = now.slice(NOT.length).split("/");
+    return { now, was: [...pos].reverse().find((x) => out.includes(x)) };
+  }
+  const before = pos.slice(0, -1).reverse().find((x) => x !== now);
+  return { now, was: before };
+}
+function stoneSlot(h: string[]): Slot | undefined {
+  if (!h.length) return undefined;
+  const now = h[h.length - 1];
+  const prev = h.slice(0, -1).reverse().find((x) => x !== "" && x !== now);
+  // "" = their Stone tag left with the cards (Hera Pheri): nothing now, the old claim struck
+  return now === "" ? (prev ? { was: prev } : undefined) : { now, was: prev };
+}
+export function seatClaims(view: TableView): Record<number, Slots> {
+  // (owner 2026-12-08) ONLY the role / Stone named, never who said it
+  const roles: Record<number, string[]> = {}, stones: Record<number, string[]> = {};
+  const put = (t: number, kind: "role" | "stone", text: string) => {
+    const h = ((kind === "role" ? roles : stones)[t] ??= []);
+    const i = h.lastIndexOf(text); if (i >= 0) h.splice(i, 1); h.push(text);
+  };
   const stone = (w?: string, has?: boolean) => (!has ? "No Stone" : w === "TUNGA_STONE" || w === "TUNGA" ? "Tunga" : w === "BHADRA_STONE" || w === "BHADRA" ? "Bhadra" : "Stone");
   for (const e of view.events) {
     const d = (e.data ?? {}) as D & { tag?: { role?: string; stone?: string } };
     if (typeof d.seat !== "number") continue;
-    // (owner 2026-12-09 "Teer Kaman miss or hit must update the tag") the roles called stay on the target's seat:
-    // a HIT = it is one of them, a MISS = it is none of them
+    // (owner 2026-12-09) a Teer Kaman result stays on the target: HIT = confirmed ("="), MISS = "Not X"
     if (e.type === "teer_kaman" && typeof (d as { target?: number }).target === "number" && Array.isArray((d as { roles?: string[] }).roles)) {
       const x = d as { target: number; roles: string[]; hit?: boolean };
-      // (owner 2026-12-09) only a HIT is CONFIRMED (marked "=" — drawn solid); everything else is a claim
-      put(x.target, d.seat, "role", x.hit ? `=${x.roles.join("/")}` : `Not ${x.roles.join("/")}`);
+      put(x.target, "role", x.hit ? `=${x.roles.join("/")}` : `${NOT}${x.roles.join("/")}`);
       continue;
     }
     if (e.type === "announce" && d.tag && typeof d.about === "number") {
-      if (d.tag.role) put(d.about, d.seat, "role", d.tag.role);
-      if (d.tag.stone) put(d.about, d.seat, "stone", d.tag.stone === "NONE" ? "No Stone" : stone(d.tag.stone, true));
+      if (d.tag.role) put(d.about, "role", d.tag.role);
+      if (d.tag.stone) put(d.about, "stone", d.tag.stone === "NONE" ? "No Stone" : stone(d.tag.stone, true));
     } else if (e.type === "play" && (d as { card?: string }).card === "HERA_PHERI" && typeof (d as { target?: number }).target === "number") {
-      // (owner 2026-12-09) the Stone tag travels with the cards: the robbed seat loses it, the robber gets "Took Bhadra"
-      const t = (d as { target: number }).target, had = by[t];
-      if (had) for (const [k, text] of [...had]) if (k.startsWith("stone:")) {
-        had.delete(k);
-        if (text !== "No Stone") put(d.seat, d.seat, "stone", text.startsWith("Took ") ? text : `Took ${text}`);
+      // (owner 2026-12-09) the Stone tag travels with the cards: the robbed seat loses it, the robber gets "Took X"
+      const t = (d as { target: number }).target, had = stones[t];
+      const cur = had?.[had.length - 1];
+      if (cur) {
+        had.push("");
+        if (cur !== "No Stone") put(d.seat, "stone", cur.startsWith("Took ") ? cur : `Took ${cur}`);
       }
     } else if ((e.type === "say" && d.talk) || (e.type === "heard" && Array.isArray((d as { talks?: unknown[] }).talks))) {
-      // (owner 2026-12-09 "any role or stone claims must be shown") a typed Announce too, as the bots read it ("heard")
       for (const k of (e.type === "say" ? [d.talk] : (d as { talks: unknown[] }).talks) as { t: string; target?: number; role?: string; has?: boolean; which?: string }[]) {
-        if (k.t === "claim" && k.role) put(d.seat, d.seat, "role", k.role);
-        else if ((k.t === "accuse" || k.t === "saw_role") && k.role && typeof k.target === "number") put(k.target, d.seat, "role", k.role);
-        else if (k.t === "stone" && typeof k.target === "number") put(k.target, d.seat, "stone", stone(k.which, k.has));
+        if (k.t === "claim" && k.role) put(d.seat, "role", k.role);
+        else if ((k.t === "accuse" || k.t === "saw_role") && k.role && typeof k.target === "number") put(k.target, "role", k.role);
+        else if (k.t === "stone" && typeof k.target === "number") put(k.target, "stone", stone(k.which, k.has));
       }
     }
   }
-  const out: Record<number, string[]> = {};
-  // (owner 2026-12-09 "stone tags and role tags both must be there, any role or stone claims must be shown"): the
-  // role claims and the Stone claims are kept apart — a role claim never pushes a Stone claim off the seat
-  for (const [t, m] of Object.entries(by)) {
-    const all = [...m.entries()];
-    out[+t] = [...all.filter(([k]) => k.startsWith("role:")).slice(-2), ...all.filter(([k]) => k.startsWith("stone:")).slice(-2)].map(([, v]) => v);
+  const out: Record<number, Slots> = {};
+  for (const t of new Set([...Object.keys(roles), ...Object.keys(stones)].map(Number))) {
+    const r = roleSlot(roles[t] ?? []), st = stoneSlot(stones[t] ?? []);
+    if (r || st) out[t] = { ...(r ? { role: r } : {}), ...(st ? { stone: st } : {}) };
   }
   return out;
 }

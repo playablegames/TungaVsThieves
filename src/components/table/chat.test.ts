@@ -56,7 +56,7 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
       "You saw: Tinku holds Tunga Stone R2",
       "Tinku whispered to Shyam R2",
     ]);
-    expect(seatClaims(g)).toEqual({ 1: ["Daku"] });
+    expect(seatClaims(g)).toEqual({ 1: { role: { now: "Daku", was: undefined } } });
   });
   it("(owner 2026-12-09) a Stone tag travels with the cards: Hera Pheri moves it from the robbed seat to the robber", () => {
     const g = view([
@@ -64,9 +64,9 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
       ev(2, "announce", "Shyam is Kisaan", { seat: 2, about: 2, tag: { role: "Kisaan" } }),
       ev(3, "play", "Golu plays Hera Pheri on Shyam.", { seat: 3, card: "HERA_PHERI", target: 2 }),
     ]);
-    expect(seatClaims(g)).toEqual({ 2: ["Kisaan"], 3: ["Took Bhadra"] });
+    expect(seatClaims(g)).toEqual({ 2: { role: { now: "Kisaan", was: undefined }, stone: { was: "Bhadra" } }, 3: { stone: { now: "Took Bhadra", was: undefined } } }); // the robbed seat: old claim struck
     const h = view([...g.events, ev(4, "say", "Golu: I have no Stone.", { seat: 3, talk: { t: "stone", target: 3, has: false } })]);
-    expect(seatClaims(h)[3]).toEqual(["Took Bhadra", "No Stone"]); // the lie sits right next to the tag
+    expect(seatClaims(h)[3]).toEqual({ stone: { now: "No Stone", was: "Took Bhadra" } }); // the lie: "Took Bhadra" struck beside it
   });
   it("(owner 2026-12-09) role tags and Stone tags both stay; a typed announcement tags too", () => {
     const g = view([
@@ -75,7 +75,7 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
       ev(3, "say", "Tinku: Shyam is Daku!", { seat: 1, talk: { t: "accuse", target: 2, role: "Daku" } }),
       ev(4, "heard", "", { seat: 3, talks: [{ t: "claim", role: "Teacher" }, { t: "stone", target: 3, has: false }] }),
     ]);
-    expect(seatClaims(g)).toEqual({ 2: ["Kisaan", "Daku", "Tunga"], 3: ["Teacher", "No Stone"] });
+    expect(seatClaims(g)).toEqual({ 2: { role: { now: "Daku", was: "Kisaan" }, stone: { now: "Tunga", was: undefined } }, 3: { role: { now: "Teacher", was: undefined }, stone: { now: "No Stone", was: undefined } } }); // (owner 2026-12-10) newest only, the clash struck
   });
   it("(owner 2026-12-09) a Teer Kaman result stays as a tag on the target; a role and a Stone announced together both tag", () => {
     const g = view([
@@ -83,12 +83,21 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
       ev(2, "teer_kaman", "Tinku shoots at Shyam as Kisaan: HIT.", { seat: 1, target: 2, hit: true, roles: ["Kisaan"] }),
       ev(3, "announce", "I am Baba. I have the Tunga Stone", { seat: 0, about: 0, tag: { role: "Baba", stone: "TUNGA" } }),
     ]);
-    expect(seatClaims(g)).toEqual({ 0: ["Baba", "Tunga"], 1: ["Not Chor/Daku"], 2: ["=Kisaan"] }); // "=" = confirmed (a hit)
+    expect(seatClaims(g)).toEqual({ 0: { role: { now: "Baba", was: undefined }, stone: { now: "Tunga", was: undefined } }, 1: { role: { now: "Not Chor/Daku", was: undefined } }, 2: { role: { now: "Kisaan", sure: true, was: undefined } } }); // a hit = confirmed
+  });
+  it("(owner 2026-12-10) a hit exposes the lie; a miss strikes the claim it rules out", () => {
+    const g = view([
+      ev(1, "announce", "I am Kisaan", { seat: 0, about: 0, tag: { role: "Kisaan" } }),
+      ev(2, "teer_kaman", "Tinku shoots at Neha as Chor: HIT.", { seat: 1, target: 0, hit: true, roles: ["Chor"] }),
+      ev(3, "announce", "I am Baba", { seat: 2, about: 2, tag: { role: "Baba" } }),
+      ev(4, "teer_kaman", "Golu shoots at Shyam as Baba: MISS.", { seat: 3, target: 2, hit: false, roles: ["Baba"] }),
+    ]);
+    expect(seatClaims(g)).toEqual({ 0: { role: { now: "Chor", sure: true, was: "Kisaan" } }, 2: { role: { now: "Not Baba", was: "Baba" } } });
   });
   it("your own file: what you announced", () => {
     const g = view([ev(1, "announce", "I am Kisaan", { seat: 0, about: 0, tag: { role: "Kisaan" } })]);
     expect(chatLines(g, SELF).map((l) => `${l.lead} ${l.text}`)).toEqual(["You say: I am Kisaan"]);
-    expect(seatClaims(g)).toEqual({ 0: ["Kisaan"] });
+    expect(seatClaims(g)).toEqual({ 0: { role: { now: "Kisaan", was: undefined } } });
   });
   it("Tinku plays Kundli, then claims about Golu: no badge for you (not about you), opening it shows both", () => {
     const g = view([

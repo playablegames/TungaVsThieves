@@ -245,7 +245,7 @@ function give(s: State, seat: number, cards: Card[], keep: number, drawN: number
   take(p.hand, cards);
   s.pile = cards; // [2.6] face down
   // auto: the own 3 going on after a pair / Dal Badal / a hit — not a choice, so no "Passed" tell (owner 2026-11-23)
-  emit(s, "all", "pass", `${p.name} passes ${n} cards face down.`, auto ? { seat, auto: true } : { seat });
+  emit(s, "all", "pass", `${p.name} passes ${n} cards face down.`, auto ? { seat, auto: true, n } : { seat, n }); // n: the 3-slot seat shows "⏭ 3"
   // only the passer knows what went (owner 2026-11-22: "whoever loses the Stone knows where it is — leverage")
   emit(s, [seat], "gave", `You passed ${cards.map((c) => NAME[c]).join(", ")} to ${P(s, nextLiving(s, seat)).name}.`, { to: nextLiving(s, seat), cards: [...cards] });
   if (drawN) draw(s, seat, drawN);

@@ -32,9 +32,11 @@ export function coachTip(v: TableView, plan: boolean): Tip | null {
   const tags = seatClaims(v);
   const known = notes(v.events as never, v.you);
   const others = v.players.filter((p) => p.alive && p.seat !== v.you).map((p) => p.seat);
-  const tookTag = others.find((x) => (tags[x] ?? []).some((t) => t.startsWith("Took ")));
-  const liar = others.find((x) => (tags[x] ?? []).some((t) => t.startsWith("Took ")) && (tags[x] ?? []).includes("No Stone"));
-  const stoneTag = (x: number) => (tags[x] ?? []).find((t) => t === "Tunga" || t === "Bhadra" || t === "Stone");
+  const st = (x: number) => tags[x]?.stone;
+  const tookTag = others.find((x) => st(x)?.now?.startsWith("Took ") || st(x)?.was?.startsWith("Took "));
+  // took a Stone-holder's cards, then said "No Stone"
+  const liar = others.find((x) => st(x)?.now === "No Stone" && st(x)?.was?.startsWith("Took "));
+  const stoneTag = (x: number) => { const n = st(x)?.now; return n === "Tunga" || n === "Bhadra" || n === "Stone" ? n : undefined; };
   const last = v.round >= v.rounds;
 
   // ---- a vote is open and you haven't voted

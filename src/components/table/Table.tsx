@@ -215,7 +215,7 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
     // (owner 2026-11-23: "the pass signal is fake") the 3 cards that go on after a pair / Dal Badal / Bhukamp are not a
     // choice to pass: only a turn where they played nothing shows "Passed"
     if (e.type === "turn") fresh[d.seat] = true;
-    else if (e.type === "pass") { if (fresh[d.seat] && !(e.data as { auto?: boolean }).auto) doing[d.seat] = { kind: "pass", text: "Passed" }; fresh[d.seat] = false; }
+    else if (e.type === "pass") { if (fresh[d.seat] && !(e.data as { auto?: boolean }).auto) doing[d.seat] = { kind: "pass", text: `${(e.data as { n?: number }).n ?? 3}` }; /* (owner 2026-12-10) "⏭ 3" */ fresh[d.seat] = false; }
     else if (e.type === "play" && d.card) { fresh[d.seat] = false; doing[d.seat] = { kind: "play", card: d.card as Card, text: `${CARD[d.card as Card].name}${d.target !== undefined ? ` → ${who(d.target)}` : ""}${(e.data as { dir?: number }).dir === -1 ? " ▶ right" : (e.data as { dir?: number }).dir === 1 ? " ◀ left" : ""}` }; }
     else if (e.type === "teer_kaman") { fresh[d.seat] = false; doing[d.seat] = { kind: "play", card: "TEER_KAMAN", text: `Teer Kaman → ${who(d.target)}` }; } // (owner 2026-12-09) the result lives in the target's TAG
     else if (e.type === "dal_badal") { fresh[d.seat] = false; doing[d.seat] = { kind: "dal", card: "DAL_BADAL", text: "Dal Badal" }; }
