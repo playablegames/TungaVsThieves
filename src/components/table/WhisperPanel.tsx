@@ -154,9 +154,22 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
 }
 
 /** unread per chat: lines by OTHERS after `readTo[key]` (before you opened it: after `since`, when you sat down) */
+/** (owner 2026-12-09 "tons and tons of notifications… limit the overdose") a badge only for what is FOR you: a whisper
+ *  to you (or a group you're in), and words said out loud ABOUT you (accused, asked, your Stone named). Every other
+ *  move and line still goes in the chat, quietly — the seat chips and the centre already show them. */
+export function forYou(e: Ev, you: number): boolean {
+  const d = (e.data ?? {}) as D & { about?: number; talk?: { target?: number }; talks?: { target?: number }[] };
+  if (d.seat === you) return false;
+  if (e.type === "whisper") return d.to === you || (Array.isArray(d.group) && d.group.includes(you));
+  if (e.type === "announce") return d.about === you;
+  if (e.type === "say") return d.talk?.target === you;
+  return false;
+}
+
 export function unreadCounts(view: TableView, readTo: Record<ChatKey, number>, since: number, openNow: ChatKey | null, moves = true) {
   const out: Record<ChatKey, number> = {};
   for (const e of view.events) {
+    if (!forYou(e, view.you)) continue;
     const key = keyOf(e, view.you, moves);
     if (!key || key === SELF || key === openNow || (e.data as D).seat === view.you || e.n <= (readTo[key] ?? since)) continue;
     out[key] = (out[key] ?? 0) + 1;
@@ -328,7 +341,7 @@ export function ChatPanel({ view, chat, mode, top, lift, frame = null, closed = 
       {/* (owner 2026-12-07) a NOTEBOOK on this player, not WhatsApp: the name, then plain lines */}
       <div className={`flex shrink-0 items-center gap-2 border-b border-[#f7bb1f33] ${frame ? "h-[38px] px-2.5" : "h-[48px] px-3"}`}>
         <p className={`min-w-0 flex-1 truncate font-[family-name:var(--font-cinzel)] ${frame ? "text-[14px]" : "text-[17px]"} font-bold tracking-[1.5px]`} style={{ color: person !== null && !self ? seatColour(person).hex : "#f7bb1f" }}>
-          {title.toUpperCase()}{loud && <span className="ml-2 font-[family-name:var(--font-poppins)] text-[12px] font-semibold tracking-normal text-[#ffe7a6b3]">announce to everyone</span>}
+          {title.toUpperCase()}{loud && <span className="ml-1.5 font-[family-name:var(--font-poppins)] text-[12px] font-semibold tracking-normal text-[#ffe7a6b3]">· to everyone</span>}
         </p>
         {onGroup && <button onClick={() => { play("tap"); onGroup(); }} className={`h-8 shrink-0 rounded-full px-3 text-[12.5px] font-semibold text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.45)] ${press}`}>+ Group</button>}
         {onMore && <button onClick={() => { play("tap"); onMore(); }} className="h-8 shrink-0 px-1 text-[11.5px] text-[#ffe7a68c] active:underline">Report</button>}
@@ -350,10 +363,11 @@ export function ChatPanel({ view, chat, mode, top, lift, frame = null, closed = 
       {ask && <p className="shrink-0 px-3 pb-1 text-center text-[12.5px] font-semibold text-[#f7bb1f]">{ask}</p>}
       {/* (owner 2026-12-07) the dropdowns only when announcing; hidden while the keyboard is up */}
       {!typing && loud && onSend && person !== null && (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2.5 pb-1.5 text-[13px] text-[#ffe7a6]">
+        // (owner 2026-12-09) one full-width row per dropdown, so "Role" and "Stone" read in full
+        <div className="grid shrink-0 grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5 px-2.5 pb-1.5 text-[13px] text-[#ffe7a6]">
           <span className="shrink-0">{isWord}</span>
           <select aria-label={isWord} className={select} value="" onChange={(e) => { if (e.target.value) setDraft(`${isWord} ${e.target.value}`); }}>
-            <option value="">role</option>
+            <option value="">Role</option>
             {roles.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
           <span className="shrink-0">{self ? "I have" : "has"}</span>

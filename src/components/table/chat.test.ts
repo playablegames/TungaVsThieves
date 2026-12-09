@@ -24,9 +24,9 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
   it("files lines under a chat: a person, a group; out loud goes to the chat with whoever said it", () => {
     expect(game.events.map((e) => keyOf(e, 0))).toEqual(["p:1", "p:2", "p:1", null, G, null, "p:2", null]);
   });
-  it("counts unread per chat, by others only, until opened", () => {
-    expect(unreadCounts(game, {}, 0, null)).toEqual({ "p:1": 2, "p:2": 1, [G]: 1 });
-    expect(unreadCounts(game, { "p:1": 8 }, 0, G)).toEqual({ "p:2": 1 });
+  it("(owner 2026-12-09 no overdose) counts unread only for what is for you: whispers to you / your group, until opened", () => {
+    expect(unreadCounts(game, {}, 0, null)).toEqual({ "p:1": 2, [G]: 1 }); // Shyam's Stone line is about himself: no badge
+    expect(unreadCounts(game, { "p:1": 8 }, 0, G)).toEqual({});
   });
   it("bubbles: private and group chats, newest first; a chat you opened shows even before a word", () => {
     expect(chatList(game)).toEqual(["p:2", G, "p:1"]);
@@ -73,13 +73,14 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     expect(chatLines(g, SELF).map((l) => `${l.lead} ${l.text}`)).toEqual(["You say: I am Kisaan"]);
     expect(seatClaims(g)).toEqual({ 0: ["Kisaan"] });
   });
-  it("Tinku plays Kundli, then claims: his bubble lights twice, opening it shows both", () => {
+  it("Tinku plays Kundli, then claims about Golu: no badge for you (not about you), opening it shows both", () => {
     const g = view([
       ev(1, "play", "Tinku plays Kundli on Golu.", { seat: 1, card: "KUNDLI", target: 3 }),
       ev(2, "announce", "Golu is Daku", { seat: 1, about: 3 }),
     ]);
-    expect(unreadCounts(g, {}, 0, null)).toEqual({ "p:1": 2 });
-    expect(unreadCounts(g, {}, 0, null, false)).toEqual({ "p:1": 1 }); // the seat's number: words only
+    expect(unreadCounts(g, {}, 0, null)).toEqual({});
+    const me = view([...g.events, ev(3, "announce", "You are Daku", { seat: 1, about: 0, tag: { role: "Daku" } })]);
+    expect(unreadCounts(me, {}, 0, null)).toEqual({ "p:1": 1 }); // said about YOU: one badge
     expect(chatLines(g, "p:1").map((l) => `${l.lead ? `${l.lead} ` : ""}${l.text}`)).toEqual(["Tinku played Kundli on Golu", "Tinku says: Golu is Daku"]);
   });
   it("a line said again is shown once", () => {
