@@ -16,6 +16,7 @@ import { Altar } from "./Altar";
 import { notes as knownNotes } from "./knowledge";
 import { SecretLayer } from "./SecretLayer";
 import { Moments } from "./Moments";
+import { IntroLayer, RoundBanner } from "./IntroLayer";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
 import { ProfileBox } from "./ProfileBox";
 import { ChatBubbles, ChatPanel, chatList, membersOf, personKey, personOf, seatClaims, SELF, unreadCounts, useKeyboardLift, type ChatKey } from "./WhisperPanel";
@@ -318,6 +319,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         <VoteResult view={view} />
         <FlyingCard spot={spot} you={you} n={view.players.length} />
         <Moments view={view} now={t} />
+        <RoundBanner view={view} />
         </div>
 
         <div className="absolute inset-x-0 bottom-0 z-[1]" style={{ top: HAND_TOP }}>
@@ -437,6 +439,7 @@ export function Table({ view, deadline, now, total = 20, onMove, initialOpen = n
         {/* the moment on the table (owner 2026-12-06: no films — the card flies between the lit players) */}
         {/* your private result (Kundli, Talashi, Hera Pheri, Teer Kaman, Bhukamp), after its film — owner 2026-11-22 */}
         <SecretLayer view={view} hold={rolesOpen || chatShown} />
+        <IntroLayer view={view} />
         {settings && <SettingsSheet onClose={() => setSettings(false)} />}
 
       </div>

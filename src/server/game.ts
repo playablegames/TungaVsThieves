@@ -11,7 +11,7 @@ import { BotTable, talkyOf, type BotSeat } from "./bots";
 import { ping, store, type ChatMessage, type GameRow, type Timers } from "./store";
 import { awardTable, claimSeat } from "./points";
 import { NAME_MAX } from "@/lib/names";
-import { SPOT_MS, spotFor } from "@/components/table/spot";
+import { SPOT_MS, ROUND_MS, spotFor } from "@/components/table/spot";
 import { readWords, wordsContext } from "@/rules/words";
 import { cleanText } from "@/lib/chatText";
 import { ACTIONS, closeVoteNow, move, newGame, RuleError, TABLE, tell, timeoutMove, view, waitingOn, type Move, type State } from "@/rules/game";
@@ -38,7 +38,7 @@ export const VOTE_QUIET_MS = 5000;
 /** [1.1] online tables seat 4-12 */
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 12;
-/** every phone opens on the intro (your role, the deal); the first clock waits for it */
+/** every phone opens on the village intro (IntroLayer: 6 beats of INTRO_BEATS); the first clock waits for it */
 export const INTRO_MS = 7_000;
 /** a human who times out this many decisions in a row gets a stand-in that plays safe (pass, no vote) */
 const AWAY_AFTER = 2;
@@ -114,7 +114,9 @@ function autoMove(row: GameRow, bots: BotTable, s: State, seat: number): Move {
 function filmHoldMs(s: State, from: number): number {
   const events = s.events.filter((e) => e.to === "all");
   const n = events.filter((e) => e.n >= from && spotFor(e as never, events as never)).length;
-  return Math.min(3, n) * SPOT_MS;
+  // (owner 2026-12-09) a new round shows its banner first
+  const round = events.some((e) => e.n >= from && e.type === "round") ? ROUND_MS : 0;
+  return Math.min(3, n) * SPOT_MS + round;
 }
 
 /** decisions that wait on nobody's turn (votes, Bhukamp): the server's seats answer at once */
