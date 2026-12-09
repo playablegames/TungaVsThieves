@@ -4,7 +4,7 @@
 // What a bot already said is read back from the log, so a rebuilt bot never says the same hunch twice.
 import { Brain, decide, desperate, reconsider, voteEvidence, beforeMove, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
 import { next } from "@/rules/rng";
-import { ask, canSpeak, move, tell, type Move, type State, type Talk } from "@/rules/game";
+import { ask, canReact, canSpeak, move, tell, type Move, type State, type Talk } from "@/rules/game";
 
 /** how many lines one bot may say in one go — nobody blabbers (SITUATIONS.md) */
 const MAX_LINES = 2;
@@ -69,14 +69,19 @@ export class BotTable {
       const b = this.brain(bot.seat, s);
       b.hunch(s, this.r, bigMoment(s));
       b.scheme(s, this.r);
-      // (owner 2026-12-09) a bot talks only when it may (canSpeak); what it wanted to say off its turn is dropped
       const may = canSpeak(s, bot.seat);
       const asks = b.asks.splice(0), tells = b.tells.splice(0), out = b.out.splice(0);
+      // (owner 2026-12-10) REACTIONS any time: answering an accusation, answering any action card
+      // aimed at it. Accusing, announcing, whispering: only on its own turn
+      const reacts = b.react.splice(0);
+      if (canReact(s, bot.seat)) {
+        for (const t of b.defend(s)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) + 3 }); // answer an accusation first
+        for (const t of reacts.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) + 2 });
+      }
       if (!may) continue;
+      for (const t of out.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) });
       for (const a of asks) { const at = s; priv.push(() => ask(at, bot.seat, a.to, a.card)); }
       for (const w of tells) { const at = s; (desperate(s, bot.seat) ? urgent : priv).push(() => tell(at, bot.seat, w.to, w.talk)); }
-      for (const t of b.defend(s)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) + 3 }); // (owner 2026-12-09) answer an accusation first
-      for (const t of out.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) });
     }
     if (priv.length && s.phase.kind !== "over") {
       const pick = priv[Math.floor(next(this.r) * priv.length)];
@@ -148,7 +153,7 @@ export function rebuild(bot: BotSeat, s: State, from: number, notes: Map<number,
   b.notes = notes;
   // the random stream used here is thrown away, and so is any talk it would have made
   b.read({ ...s, events: s.events.slice(0, Math.min(from, s.events.length)) }, { rng: 1 });
-  b.out = []; b.noted = []; b.askedMe = []; b.tells = []; b.asks = [];
+  b.out = []; b.react = []; b.noted = []; b.askedMe = []; b.tells = []; b.asks = [];
   remember(b, s);
   return b;
 }

@@ -9,7 +9,7 @@
 //   · everything else WEIGHS them (claims, accusations, ballots, Teer Kaman aims, Stone thefts), and that evidence fades
 // A bot reads ONLY what its seat may see: public events, events sent to it, its own hand and role card.
 import { next } from "./rng";
-import { canSpeak,
+import { canReact, canSpeak,
   type Action, type Ballot, type Card, canDalBadal, closeVoteNow, isStone, living, type Move, move, newGame, nextLiving, type Side,
   type State, type Talk, tkRoles, waitingOn, ask, tell, prevLiving, type Dir,
 } from "./game";
@@ -170,6 +170,9 @@ export class Brain {
   pointed: Record<number, number> = {};
   private pCache: { at: number; alive: number; p: number[] } | null = null;
   out: Talk[] = [];
+  /** REACTIONS (owner 2026-12-10): what it says back to any action card aimed at it — these go out
+   *  any time (canReact), like a defence; everything else it says (out) waits for its own turn (canSpeak) */
+  react: Talk[] = [];
   /** verdicts that needed my hand at the time (a Talashi claim about me), by event number: given (a rebuilt bot) and made */
   notes = new Map<number, boolean>();
   noted: [number, boolean][] = [];
@@ -321,10 +324,15 @@ export class Brain {
   }
 
   read(s: State, r: R) {
+    // what it says while reading a card aimed at it is a REACTION (moved from out to react after that event)
+    let from = this.out.length, aimed = false;
     for (; this.seen < s.events.length; this.seen++) {
+      if (aimed) this.react.push(...this.out.splice(from));
+      from = this.out.length; aimed = false;
       const e = s.events[this.seen];
       if (e.to !== "all" && !e.to.includes(this.seat)) continue;
       const d = (e.data ?? {}) as Record<string, unknown>;
+      aimed = aimedAt(e.type, d, this.seat);
       const actor = d.seat as number | undefined;
       let target = d.target as number | undefined;
       if ((e.type === "play" || e.type === "dal_badal") && actor === this.turnOf) this.turnPlayed = true;
@@ -383,6 +391,11 @@ export class Brain {
             if (lost) this.stoneWent[by] = (d.cards as Card[]).filter(isStone);
             // I'm a villager robbed of a Stone: the robber is more likely a thief (big moment)
             if (lost && this.sideThen(s) === "V") this.weigh("robbed", (h) => (this.isT(h, by) ? 2 : 1));
+            // (owner 2026-12-10) the game tags nothing on a Hera Pheri: a robbed villager marks it, as a player would —
+            // "X has the Tunga Stone", "I have no Stone"
+            if (lost && this.sideThen(s) === "V") for (const c of (d.cards as Card[]).filter(isStone)) {
+              this.out.push({ t: "stone", target: by, has: true, which: c }, { t: "stone", target: this.seat, has: false });
+            }
             if (lost && next(r) < this.talky) { this.out.push({ t: "react", emoji: "cry" }); if (this.p(s)[by] > 0.2 || this.side(s) === "V") this.out.push({ t: "accuse", target: by }); }
           }
           break;
@@ -532,6 +545,7 @@ export class Brain {
         }
       }
     }
+    if (aimed) this.react.push(...this.out.splice(from));
   }
 
   private hear(s: State, from: number, k: Talk, target: number | undefined, n: number, r: R) {
@@ -1334,11 +1348,17 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
       if (EXP.includes("S")) b.scheme(s, r);
       // (owner 2026-12-09) only who may talk now talks (canSpeak); the rest is dropped, exactly as the server
       const asks = b.asks.splice(0), tells = b.tells.splice(0), outs = b.out.splice(0);
+      // (owner 2026-12-10) REACTIONS any time: answering an accusation, answering a card aimed at it; accusing,
+      // announcing, whispering only on its own turn — exactly as the server
+      const reacts = b.react.splice(0);
+      if (canReact(s, b.seat)) {
+        for (const t of b.defend(s)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) + 3 });
+        for (const t of reacts.filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) + 2 });
+      }
       if (!canSpeak(s, b.seat)) continue;
+      for (const t of outs.filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) });
       for (const a of asks) { const at = s; priv.push(() => ask(at, b.seat, a.to, a.card)); }
       for (const w of tells) { const at = s; (desperate(s, b.seat) ? urgent : priv).push(() => tell(at, b.seat, w.to, w.talk)); }
-      for (const t of b.defend(s)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) + 3 }); // answer first
-      for (const t of outs.filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) });
     }
     if (priv.length) { try { s = priv[Math.floor(next(r) * priv.length)](); } catch { /* seats moved */ } }
     for (const w of urgent.splice(0, 2)) { if (s.phase.kind === "over") break; try { s = w(); } catch { /* seats moved */ } } // desperate: they whisper too
@@ -1465,4 +1485,14 @@ export function talkPriority(s: State, seat: number, t: Talk): number {
     if (mine && claimOf(t.target) === mine) return 3;
   }
   return 1;
+}
+
+/** an ACTION CARD aimed at this seat (owner 2026-12-10: "action cards means all action cards") — answering one is a
+ *  REACTION, any time: a card played on me (Kundli, Talashi, Hera Pheri, Teer Kaman…), a Dal Badal that shuffled me,
+ *  a Bhukamp card passed to me, my cards taken */
+function aimedAt(type: string, d: Record<string, unknown>, me: number): boolean {
+  if (d.seat === me) return false;
+  if (type === "robbed" || type === "bhukamp_got") return true;
+  if (type === "play" || type === "teer_kaman" || type === "dal_badal") return d.target === me || (Array.isArray(d.targets) && d.targets.includes(me));
+  return false;
 }

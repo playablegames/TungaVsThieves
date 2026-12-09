@@ -607,6 +607,15 @@ export function canSpeak(s: State, seat: number): boolean {
   }
 }
 
+/** REACTIONS (owner 2026-12-10: "they can accuse, announce, whisper on their own turn but reaction any time" — a
+ *  reaction = answering an accusation, or any action card aimed at you): a bot may react whenever
+ *  it is in the game (an out player only in a vote). One voice per move still keeps the table calm. */
+export function canReact(s: State, seat: number): boolean {
+  const me = s.players[seat];
+  if (!me || s.phase.kind === "over") return false;
+  return s.phase.kind === "vote" || me.alive;
+}
+
 /** ASKING FOR A CARD (owner 2026-11-22: "asking for specific cards also must be modelled"): a private whisper "Pass me
  *  Kundli" to one player — the two of them read it, the table only sees THAT they whispered. Nobody has to say yes:
  *  the pass stays the same 3 face-down cards [2.6]; the asked player only CHOOSES which. */

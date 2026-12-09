@@ -232,9 +232,8 @@ function roleSlot(h: string[]): Slot | undefined {
 function stoneSlot(h: string[]): Slot | undefined {
   if (!h.length) return undefined;
   const now = h[h.length - 1];
-  const prev = h.slice(0, -1).reverse().find((x) => x !== "" && x !== now);
-  // "" = their Stone tag left with the cards (Hera Pheri): nothing now, the old claim struck
-  return now === "" ? (prev ? { was: prev } : undefined) : { now, was: prev };
+  const prev = h.slice(0, -1).reverse().find((x) => x !== now);
+  return { now, was: prev };
 }
 export function seatClaims(view: TableView): Record<number, Slots> {
   // (owner 2026-12-08) ONLY the role / Stone named, never who said it
@@ -255,15 +254,9 @@ export function seatClaims(view: TableView): Record<number, Slots> {
     }
     if (e.type === "announce" && d.tag && typeof d.about === "number") {
       if (d.tag.role) put(d.about, "role", d.tag.role);
+      // (owner 2026-12-10 "game shouldn't add the tags, the players should") only what players SAY tags a seat —
+      // a Hera Pheri moves nothing: the robbed player announces "X has the Tunga Stone" and "I have no Stone" themselves
       if (d.tag.stone) put(d.about, "stone", d.tag.stone === "NONE" ? "No Stone" : stone(d.tag.stone, true));
-    } else if (e.type === "play" && (d as { card?: string }).card === "HERA_PHERI" && typeof (d as { target?: number }).target === "number") {
-      // (owner 2026-12-09) the Stone tag travels with the cards: the robbed seat loses it, the robber gets "Took X"
-      const t = (d as { target: number }).target, had = stones[t];
-      const cur = had?.[had.length - 1];
-      if (cur) {
-        had.push("");
-        if (cur !== "No Stone") put(d.seat, "stone", cur.startsWith("Took ") ? cur : `Took ${cur}`);
-      }
     } else if ((e.type === "say" && d.talk) || (e.type === "heard" && Array.isArray((d as { talks?: unknown[] }).talks))) {
       for (const k of (e.type === "say" ? [d.talk] : (d as { talks: unknown[] }).talks) as { t: string; target?: number; role?: string; has?: boolean; which?: string }[]) {
         if (k.t === "claim" && k.role) put(d.seat, "role", k.role);
@@ -278,6 +271,18 @@ export function seatClaims(view: TableView): Record<number, Slots> {
     if (r || st) out[t] = { ...(r ? { role: r } : {}), ...(st ? { stone: st } : {}) };
   }
   return out;
+}
+
+/** for the coach only (never a tag): who used Hera Pheri on a player whose last Stone claim was a Stone */
+export function stoneTakers(view: TableView): Record<number, string> {
+  const said: Record<number, string> = {}, took: Record<number, string> = {};
+  for (const e of view.events) {
+    const d = (e.data ?? {}) as { seat?: number; about?: number; card?: string; target?: number; tag?: { stone?: string } };
+    if (e.type === "announce" && d.tag?.stone && typeof d.about === "number") said[d.about] = d.tag.stone;
+    if (e.type === "play" && d.card === "HERA_PHERI" && typeof d.target === "number" && typeof d.seat === "number"
+      && (said[d.target] === "TUNGA" || said[d.target] === "BHADRA")) took[d.seat] = said[d.target] === "TUNGA" ? "Tunga" : "Bhadra";
+  }
+  return took;
 }
 
 export const short = (view: TableView, s: number) => (view.players[s]?.name ?? "").replace(/\s*🤖/u, "");

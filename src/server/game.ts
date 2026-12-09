@@ -586,11 +586,12 @@ export async function chat(code: string, token: string | null, text: unknown) {
 /** ANNOUNCE (owner 2026-12-07): the only way to talk to the whole table. Said ABOUT one player (or yourself): it lands in
  *  every player's chat with that player and with you. Anyone may lie. A sentence made from the dropdowns ("Raju is Daku",
  *  "Raju has the Tunga Stone", "I am Kisaan", "I have no Stone") also tags the seat. Bots read the words like any talk. */
-export function announceTag(text: string, s: State, at: number, about: number): { role?: string; stone?: "TUNGA" | "BHADRA" | "NONE" } | null {
+export type StoneTag = "TUNGA" | "BHADRA" | "NONE";
+export function announceTag(text: string, s: State, at: number, about: number): { role?: string; stone?: StoneTag } | null {
   const nm = cleanText(s.players[about]?.name ?? ""); // bots' names carry a robot mark the typed text never has
   const who = about === at ? ["I am", "I have"] : [`${nm} is`, `${nm} has`];
   // (owner 2026-12-09) a role AND a Stone in one announcement ("I am Baba. I have the Tunga Stone") tag both
-  const tag: { role?: string; stone?: "TUNGA" | "BHADRA" | "NONE" } = {};
+  const tag: { role?: string; stone?: StoneTag } = {};
   for (const part of text.split(/\.\s*/).map((x) => x.trim()).filter(Boolean)) {
     for (const r of s.rolesInPlay) if (part === `${who[0]} ${r}`) tag.role = r;
     if (part === `${who[1]} the Tunga Stone`) tag.stone = "TUNGA";

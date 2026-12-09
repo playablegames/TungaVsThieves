@@ -58,15 +58,18 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     ]);
     expect(seatClaims(g)).toEqual({ 1: { role: { now: "Daku", was: undefined } } });
   });
-  it("(owner 2026-12-09) a Stone tag travels with the cards: Hera Pheri moves it from the robbed seat to the robber", () => {
+  it("(owner 2026-12-10) a Hera Pheri adds no tag: the robbed player marks the thief and updates their own claim", () => {
     const g = view([
       ev(1, "say", "Shyam: I have the Bhadra Stone.", { seat: 2, talk: { t: "stone", target: 2, has: true, which: "BHADRA_STONE" } }),
       ev(2, "announce", "Shyam is Kisaan", { seat: 2, about: 2, tag: { role: "Kisaan" } }),
       ev(3, "play", "Golu plays Hera Pheri on Shyam.", { seat: 3, card: "HERA_PHERI", target: 2 }),
     ]);
-    expect(seatClaims(g)).toEqual({ 2: { role: { now: "Kisaan", was: undefined }, stone: { was: "Bhadra" } }, 3: { stone: { now: "Took Bhadra", was: undefined } } }); // the robbed seat: old claim struck
-    const h = view([...g.events, ev(4, "say", "Golu: I have no Stone.", { seat: 3, talk: { t: "stone", target: 3, has: false } })]);
-    expect(seatClaims(h)[3]).toEqual({ stone: { now: "No Stone", was: "Took Bhadra" } }); // the lie: "Took Bhadra" struck beside it
+    expect(seatClaims(g)).toEqual({ 2: { role: { now: "Kisaan", was: undefined }, stone: { now: "Bhadra", was: undefined } } });
+    const h = view([...g.events,
+      ev(4, "announce", "Golu has the Bhadra Stone", { seat: 2, about: 3, tag: { stone: "BHADRA" } }),
+      ev(5, "announce", "I have no Stone", { seat: 2, about: 2, tag: { stone: "NONE" } }),
+    ]);
+    expect(seatClaims(h)).toEqual({ 2: { role: { now: "Kisaan", was: undefined }, stone: { now: "No Stone", was: "Bhadra" } }, 3: { stone: { now: "Bhadra", was: undefined } } });
   });
   it("(owner 2026-12-09) role tags and Stone tags both stay; a typed announcement tags too", () => {
     const g = view([

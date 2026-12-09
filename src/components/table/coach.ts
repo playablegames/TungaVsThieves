@@ -5,7 +5,7 @@ import type { TableView } from "@/server/game";
 import { THIEVES, type Card } from "@/rules/game";
 import { CARD } from "@/lib/cards";
 import { notes } from "./knowledge";
-import { seatClaims } from "./WhisperPanel";
+import { seatClaims, stoneTakers } from "./WhisperPanel";
 
 export interface Tip { key: string; text: string; why: string; kind: "rule" | "plan" }
 
@@ -33,9 +33,10 @@ export function coachTip(v: TableView, plan: boolean): Tip | null {
   const known = notes(v.events as never, v.you);
   const others = v.players.filter((p) => p.alive && p.seat !== v.you).map((p) => p.seat);
   const st = (x: number) => tags[x]?.stone;
-  const tookTag = others.find((x) => st(x)?.now?.startsWith("Took ") || st(x)?.was?.startsWith("Took "));
+  const takers = stoneTakers(v);
+  const tookTag = others.find((x) => takers[x] !== undefined);
   // took a Stone-holder's cards, then said "No Stone"
-  const liar = others.find((x) => st(x)?.now === "No Stone" && st(x)?.was?.startsWith("Took "));
+  const liar = others.find((x) => takers[x] !== undefined && st(x)?.now === "No Stone");
   const stoneTag = (x: number) => { const n = st(x)?.now; return n === "Tunga" || n === "Bhadra" || n === "Stone" ? n : undefined; };
   const last = v.round >= v.rounds;
 
