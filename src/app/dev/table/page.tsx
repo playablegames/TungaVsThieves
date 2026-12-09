@@ -13,6 +13,7 @@
 //   ?ask=role     the player after you asks your role out loud (&priv=1 by whisper; ask=stone: your Stones)
 //   ?chat=1       sample chat: whispers to you, a group, table talk (your own messages are added as you send)
 //   ?phase=lobby  the waiting room (n seated, you host) — preview only, nothing is sent
+//   ?moment=tk|tkhit|dal  a Teer Kaman miss / hit, or a Dal Badal, 2.5 s after opening
 //   ?phone=1      show it inside a true 442×884 phone frame (headless Chrome can't make a window that narrow)
 import { notFound, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -163,6 +164,21 @@ export default function DevTable() {
     ] as TableView["events"]), 2000);
     return () => clearTimeout(id);
   }, [sayDemo, n, start]);
+  // (2026-12-09) ?moment=tk|tkhit|dal: a Teer Kaman miss / hit or a Dal Badal lands 2.5 s after the table opens
+  const momentDemo = q.get("moment");
+  useEffect(() => {
+    if (!momentDemo) return;
+    const A = (start.you + 2) % n, B = (start.you + 5) % n, C = (start.you + 6) % n, nm = (x: number) => start.s.players[x].name;
+    const hit = momentDemo === "tkhit";
+    const evs = (momentDemo === "dal"
+      ? [{ n: 95200, to: "all", type: "dal_badal", msg: `${nm(A)} plays Dal Badal — ${nm(A)} is Daku! Roles shuffle.`, data: { seat: A, role: "Daku", targets: [B, C, start.you] } },
+         { n: 95201, to: [start.you], type: "role", msg: "Your role card is now Chor (Team Thieves).", data: { role: "Chor", side: "T" } }]
+      : [{ n: 95200, to: "all", type: "play", msg: `${nm(A)} plays TEER KAMAN on ${nm(B)}.`, data: { seat: A, target: B, card: "TEER_KAMAN" } },
+         { n: 95201, to: "all", type: "teer_kaman", msg: `${nm(A)} shoots at ${nm(B)} as Chor: ${hit ? "HIT" : "MISS"}.`, data: { seat: A, target: B, hit, roles: ["Chor"] } },
+         { n: 95202, to: "all", type: "out", msg: `${nm(hit ? B : A)} is out.`, data: { seat: hit ? B : A } }]) as TableView["events"];
+    const id = setTimeout(() => setSaid((x) => [...x, ...evs]), 2500);
+    return () => clearTimeout(id);
+  }, [momentDemo, n, start]);
   if (q.get("phone")) {
     const inner = new URLSearchParams(q); inner.delete("phone");
     return <iframe src={`/dev/table?${inner}`} width={442} height={884} className="fixed left-0 top-0 border-0" title="table" />;

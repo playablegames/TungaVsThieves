@@ -23,9 +23,11 @@ export function secrets(events: Ev[], you: number, names: string[]): Secret[] {
   const out: Secret[] = [];
   const name = (x: unknown) => (typeof x === "number" ? names[x] ?? "" : "");
   let lastPlay: { seat: number; card: string; target?: number } | null = null;
+  let lastDal: number | null = null;
   for (const e of events) {
     const d = (e.data ?? {}) as Record<string, unknown>;
     if (e.type === "play") lastPlay = { seat: d.seat as number, card: d.card as string, target: d.target as number | undefined };
+    if (e.type === "dal_badal") lastDal = e.n;
     if (e.to === "all") continue;
     switch (e.type) {
       case "talashi": // [3.1] the reveal shows the cards they hold; only the seat TAG after it is about the Stone (owner 2026-11-22)
@@ -40,6 +42,9 @@ export function secrets(events: Ev[], you: number, names: string[]): Secret[] {
       case "stole": out.push({ n: e.n, title: "Hera Pheri", line: `You took from ${name(d.target ?? lastPlay?.target)}`, cards: d.cards as Card[] }); break;
       case "robbed": out.push({ n: e.n, title: "Hera Pheri", line: `${name(d.from ?? lastPlay?.seat)} took your cards`, cards: d.cards as Card[] }); break;
       case "teer_kaman_shown": out.push({ n: e.n, title: "Teer Kaman", line: `${name(d.target)} shows you their role`, role: d.role as string }); break;
+      // (owner 2026-12-09 "Dal Badal should have given a popup") your role card after a Dal Badal shuffle — the "role" right
+      // after a dal_badal (the one at the deal is your starting role, shown on your seat already)
+      case "role": if (lastDal !== null && e.n - lastDal <= 6) out.push({ n: e.n, title: "Dal Badal", line: "Roles were shuffled. Your role card is now", role: d.role as string }); break;
       case "bhukamp_got": out.push({ n: e.n, title: "Bhukamp", line: d.from !== undefined ? `${name(d.from)} passed you` : "You got", cards: [d.card as Card] }); break;
     }
   }

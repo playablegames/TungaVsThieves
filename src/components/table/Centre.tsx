@@ -13,17 +13,62 @@ export const ANNOUNCE = new Set(["play", "pass", "out", "teer_kaman", "dal_badal
 
 /** the top line — what just happened: "Shyam passed", "Asha played KUNDLI on Om" (card name in gold caps) */
 export function Said({ e, names }: { e: Ev; names: string[] }) {
-  const d = (e.data ?? {}) as { seat?: number; target?: number; for?: number | null; card?: Card };
+  const d = (e.data ?? {}) as { seat?: number; target?: number; for?: number | null; card?: Card; hit?: boolean; roles?: string[]; role?: string; targets?: number[] };
+  const gold = (x: string) => <span className="font-bold text-[#f7bb1f]">{x}</span>;
+  // (owner 2026-12-09 "it didn't show whom was targeted, what role was declared, hit or miss") the whole shot, one look
+  if (e.type === "teer_kaman" && typeof d.seat === "number" && typeof d.target === "number") {
+    const who = names[d.seat], on = names[d.target];
+    return (
+      <span className="flex flex-col items-center leading-[18px]">
+        <span>{who} {gold("TEER KAMAN")} on {on}</span>
+        <span className="text-[12.5px] text-white/85">called {(d.roles ?? []).join(" / ").toUpperCase()} ·{" "}
+          <b style={{ color: d.hit ? "#7ee0a1" : "#ff8a7a" }}>{d.hit ? "✓ HIT" : "✗ MISS"}</b></span>
+        <span className="text-[12.5px] text-white/85">{d.hit ? on : who} is out</span>
+      </span>
+    );
+  }
+  // (owner 2026-12-09 "Dal Badal was a very silent card") the role shown and who swapped
+  if (e.type === "dal_badal" && typeof d.seat === "number") {
+    const with_ = (d.targets ?? []).map((x) => names[x]);
+    return (
+      <span className="flex flex-col items-center leading-[18px]">
+        <span>{gold("DAL BADAL")} · {names[d.seat]} is <b className="text-[#ff8a7a]">{(d.role ?? "").toUpperCase()}</b></span>
+        <span className="text-[12.5px] text-white/85">roles shuffled with {with_.length > 1 ? `${with_.slice(0, -1).join(", ")} and ${with_.at(-1)}` : with_[0]}</span>
+      </span>
+    );
+  }
   // (owner 2026-12-06: "clean simple updates") one plain sentence; the card name in gold
   if (e.type === "play" && typeof d.seat === "number") {
     const who = names[d.seat], on = typeof d.target === "number" ? names[d.target] : undefined;
     const card = d.card ? CARD[d.card]?.name ?? d.card : e.msg.slice(`${who} plays `.length).replace(/\.$/, "").replace(on ? ` on ${on}` : "", "");
-    return <>{who} played <span className="font-bold text-[#f7bb1f]">{card}</span>{on && <> on {on}</>}</>;
+    return <>{who} played {gold(card)}{on && <> on {on}</>}</>;
   }
   if (e.type === "pass") return <>{e.msg.replace(/ passes (\d) cards face down\.?$/, " passed $1")}</>;
   // [3.4] open vote: the latest vote, live — "Moon → Munna"
   if (e.type === "ballot" && typeof d.seat === "number") return <>{names[d.seat]} → {typeof d.for === "number" ? names[d.for] : "no vote"}</>;
   return <>{e.msg.replace(/\.$/, "")}</>;
+}
+
+/** big results stay in the box at least HOLD_MS, even when passes and turns follow (owner 2026-12-09) */
+export const HOLD_MS = 4500;
+const BIG = new Set(["teer_kaman", "dal_badal", "out", "tie"]);
+const quiet = (e: Ev) => e.type === "pass" && Boolean((e.data as { auto?: boolean } | undefined)?.auto);
+/** when this phone first saw each event */
+const SEEN = new Map<number, number>();
+
+/** the event the "what happened" line shows. An "out" right after a Teer Kaman is part of the shot (the shot line
+ *  says who is out); a big result holds HOLD_MS while only small moves (passes, votes, rounds) come after it. */
+export function headline(events: Ev[], now: number | null, seen: (n: number) => number | undefined = (n) => SEEN.get(n)): Ev | null {
+  const list = events.filter((e) => ANNOUNCE.has(e.type) && !quiet(e));
+  const folded = list.filter((e, i) => !(e.type === "out" && list.slice(Math.max(0, i - 2), i).some((x) => x.type === "teer_kaman" && x.n >= e.n - 3)));
+  const last = folded.at(-1) ?? null;
+  if (!last || BIG.has(last.type) || now === null) return last;
+  for (let i = folded.length - 1; i >= 0; i--) {
+    const e = folded[i];
+    if (e.type === "play" || e.type === "gift") return last; // a newer real move: the result has had its time
+    if (BIG.has(e.type)) { const at = seen(e.n); return at !== undefined && now - at < HOLD_MS ? e : last; }
+  }
+  return last;
 }
 
 /** the bottom line — who the game waits on now, big; plus a small hint when it helps (owner 2026-11-24 sketch) */
@@ -69,16 +114,17 @@ function EndCentre({ view }: { view: View }) {
   );
 }
 
-export function Centre({ view, onRoles }: { view: View; onRoles?: () => void }) {
+export function Centre({ view, onRoles, now = null }: { view: View; onRoles?: () => void; now?: number | null }) {
+  if (now !== null) for (const e of view.events) if (BIG.has(e.type) && !SEEN.has(e.n)) SEEN.set(e.n, now);
   if (view.phase.kind === "over") return <EndCentre view={view} />;
   const names = view.players.map((p) => p.name);
-  const last = [...view.events].reverse().find((e) => ANNOUNCE.has(e.type) && !(e.type === "pass" && (e.data as { auto?: boolean } | undefined)?.auto)) ?? null;
+  const last = headline(view.events, now);
   const n = next(view);
   // long names shrink so the line never wraps (names max 12 + "'S TURN")
   const size = n.big.length > 17 ? "text-[13px]" : n.big.length > 13 ? "text-[15px]" : "text-[17px]";
   return (
     // (owner 2026-12-08) below the altar's hollows: the altar and its empty hollows stay in sight above it
-    <div className="absolute z-[2] flex h-[132px] w-[196px] flex-col rounded-[14px] px-3 pb-2.5 pt-[9px] text-center shadow-[inset_0_0_0_1px_rgba(247,187,31,.55),0_10px_24px_rgba(0,0,0,.55)]"
+    <div className="absolute z-[2] flex h-[152px] w-[204px] flex-col rounded-[14px] px-3 pb-2.5 pt-[9px] text-center shadow-[inset_0_0_0_1px_rgba(247,187,31,.55),0_10px_24px_rgba(0,0,0,.55)]"
       style={{ left: W / 2, top: BOX_TOP, transform: "translateX(-50%)", background: "linear-gradient(rgba(12,44,107,.94), rgba(2,18,48,.96))" }} role="status" aria-live="polite"
       onClick={onRoles}>
       <span className="absolute -top-[5px] left-1/2 size-2.5 -translate-x-1/2 rotate-45 bg-[#f7bb1f]" aria-hidden />
@@ -90,7 +136,7 @@ export function Centre({ view, onRoles }: { view: View; onRoles?: () => void }) 
         <span className="rounded-full px-2 py-[1px] text-[10.5px] tracking-[1px] text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.7)]" aria-label="Roles in play">ROLES</span>
       </p>
       {/* what just happened: two lines at most, so the box keeps its size */}
-      <p key={last?.n ?? -1} className="tt-pop mt-1.5 line-clamp-2 flex min-h-[38px] items-center justify-center text-[14px] font-semibold leading-[19px] text-white">
+      <p key={last?.n ?? -1} className="tt-pop mt-1.5 line-clamp-3 flex min-h-[58px] items-center justify-center text-[14px] font-semibold leading-[19px] text-white">
         {last ? <span><Said e={last} names={names} /></span> : <span className="text-white/60">The game begins</span>}
       </p>
       <div className="my-1.5 flex items-center gap-1.5" aria-hidden>

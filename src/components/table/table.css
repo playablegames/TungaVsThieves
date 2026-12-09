@@ -54,3 +54,14 @@
 }
 .tt-fly { animation: tt-fly 1.6s ease-in-out forwards; }
 @media (prefers-reduced-motion: reduce) { .tt-fly { animation-duration: .01s; } }
+/* (owner 2026-12-09) "highlight the special cards like Stones or Dal Badal, people should know it's valuable" */
+@keyframes tt-precious { 0%, 100% { box-shadow: 0 0 0 2px #f7bb1f, 0 0 14px 2px rgba(247, 187, 31, .55), 0 10px 18px rgba(0, 0, 0, .6); } 50% { box-shadow: 0 0 0 2.5px #ffe7a6, 0 0 28px 8px rgba(247, 187, 31, .85), 0 10px 18px rgba(0, 0, 0, .6); } }
+.tt-precious { animation: tt-precious 1.8s ease-in-out infinite; }
+/* "thinking…" dots */
+@keyframes tt-dot { 0%, 60%, 100% { opacity: .2; } 30% { opacity: 1; } }
+.tt-dots i { font-style: normal; animation: tt-dot 1.2s infinite; }
+.tt-dots i:nth-child(2) { animation-delay: .2s; }
+.tt-dots i:nth-child(3) { animation-delay: .4s; }
+/* Teer Kaman stamp: slams onto the seat */
+@keyframes tt-stamp { 0% { opacity: 0; transform: scale(2.2); } 18% { opacity: 1; transform: scale(.92); } 26% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; } }
+.tt-stamp { animation: tt-stamp 2.8s cubic-bezier(.2, .9, .3, 1) both; }

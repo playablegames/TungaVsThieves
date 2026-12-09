@@ -28,7 +28,7 @@ export function spotFor(e: Ev, events: Ev[]): Spot | null {
       const shot = events.some((x) => x.n < e.n && x.n >= e.n - 3 && x.type === "teer_kaman");
       return shot ? null : { key: e.n, seats: [s] };
     }
-    case "dal_badal": return { key: e.n, seats: [s], card: "DAL_BADAL", from: s };
+    case "dal_badal": return { key: e.n, seats: [s, ...((e.data as { targets?: number[] }).targets ?? [])], card: "DAL_BADAL", from: s };
     case "gift": return typeof d.to === "number" ? { key: e.n, seats: [s, d.to], from: s, to: d.to } : null;
   }
   return null;

@@ -273,8 +273,10 @@ export function ChatBubbles({ view, keys, unread, onOpen }: {
 }
 
 /** ONE CHAT, WhatsApp style. `top` = where the shrunk table ends; `lift` = the keyboard */
-export function ChatPanel({ view, chat, mode, top, lift, onSend, onClose, onMore = null, onGroup = null, ask = null, draft, setDraft }: {
+export function ChatPanel({ view, chat, mode, top, lift, frame = null, onSend, onClose, onMore = null, onGroup = null, ask = null, draft, setDraft }: {
   view: TableView; chat: ChatKey; mode: "chat" | "announce"; top: number; lift: number;
+  /** (owner 2026-12-09) the chat sits in the centre of the round table, in this box (no frame: full width from `top`) */
+  frame?: { left: number; width: number; height: number } | null;
   /** null = you can't send here (out of the game, or they are) */
   onSend: ((text: string) => Promise<boolean>) | null;
   onClose: () => void;
@@ -293,7 +295,7 @@ export function ChatPanel({ view, chat, mode, top, lift, onSend, onClose, onMore
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [last, lift, top]);
   const loud = mode === "announce";
   const title = chatTitle(view, chat);
-  const hint = !onSend ? "Out of the game — read only" : loud ? "Tell everyone…" : group ? "Message the group" : `Message ${title}…`;
+  const hint = !onSend ? "Out of the game — read only" : loud ? "Tell everyone…" : group ? "Message the group" : frame ? `To ${title}…` : `Message ${title}…`;
   const typing = lift > 0;
   const roles = [...new Set(view.rolesInPlay)];
   const self = person === you;
@@ -311,24 +313,25 @@ export function ChatPanel({ view, chat, mode, top, lift, onSend, onClose, onMore
 
   const select = "h-9 min-w-0 flex-1 rounded-full bg-[#0a1838] px-3 text-[14px] text-[#ffe7a6] outline-none shadow-[inset_0_0_0_1px_rgba(247,187,31,.45)]";
   return (
-    <div role="dialog" aria-label={title} className="tt-fade absolute inset-x-0 z-[12] flex flex-col"
-      style={{ top, bottom: lift, background: "rgba(4,10,28,.9)", boxShadow: "0 -1px 0 rgba(247,187,31,.6)" }}>
+    <div role="dialog" aria-label={title} className={`tt-fade absolute z-[12] flex flex-col ${frame ? "overflow-hidden rounded-[14px]" : "inset-x-0"}`}
+      style={frame ? { top, left: frame.left, width: frame.width, height: frame.height, background: "linear-gradient(rgba(12,44,107,.96), rgba(2,18,48,.97))", boxShadow: "inset 0 0 0 1px rgba(247,187,31,.6), 0 12px 28px rgba(0,0,0,.6)" }
+        : { top, bottom: lift, background: "rgba(4,10,28,.9)", boxShadow: "0 -1px 0 rgba(247,187,31,.6)" }}>
       {/* (owner 2026-12-07) a NOTEBOOK on this player, not WhatsApp: the name, then plain lines */}
-      <div className="flex h-[48px] shrink-0 items-center gap-2 border-b border-[#f7bb1f33] px-3">
-        <p className="min-w-0 flex-1 truncate font-[family-name:var(--font-cinzel)] text-[17px] font-bold tracking-[1.5px]" style={{ color: person !== null && !self ? seatColour(person).hex : "#f7bb1f" }}>
+      <div className={`flex shrink-0 items-center gap-2 border-b border-[#f7bb1f33] ${frame ? "h-[38px] px-2.5" : "h-[48px] px-3"}`}>
+        <p className={`min-w-0 flex-1 truncate font-[family-name:var(--font-cinzel)] ${frame ? "text-[14px]" : "text-[17px]"} font-bold tracking-[1.5px]`} style={{ color: person !== null && !self ? seatColour(person).hex : "#f7bb1f" }}>
           {title.toUpperCase()}{loud && <span className="ml-2 font-[family-name:var(--font-poppins)] text-[12px] font-semibold tracking-normal text-[#ffe7a6b3]">announce to everyone</span>}
         </p>
         {onGroup && <button onClick={() => { play("tap"); onGroup(); }} className={`h-8 shrink-0 rounded-full px-3 text-[12.5px] font-semibold text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.45)] ${press}`}>+ Group</button>}
         {onMore && <button onClick={() => { play("tap"); onMore(); }} className="h-8 shrink-0 px-1 text-[11.5px] text-[#ffe7a68c] active:underline">Report</button>}
         <X onClose={onClose} />
       </div>
-      <div ref={box} className="flex min-h-0 flex-1 flex-col gap-[7px] overflow-y-auto px-3.5 py-2.5">
+      <div ref={box} className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${frame ? "gap-[4px] px-2.5 py-1.5" : "gap-[7px] px-3.5 py-2.5"}`}>
         {lines.length === 0 && <p className="m-auto text-[13px] text-[#ffe7a680]">Nothing yet</p>}
         {lines.map((l, i) => (
           <div key={l.n}>
             {/* (owner 2026-12-08) the round as a small header, once */}
             {(i === 0 || lines[i - 1].round !== l.round) && <p className="mb-1 mt-1.5 text-center text-[12px] font-semibold tracking-[2px] text-white/40">ROUND {l.round}</p>}
-            <p className={`text-[18px] leading-[1.3] ${l.kind === "move" ? "text-[16px] text-white/55" : "text-white"}`}>
+            <p className={`leading-[1.3] ${frame ? (l.kind === "move" ? "text-[12.5px] text-white/55" : "text-[14.5px] text-white") : l.kind === "move" ? "text-[16px] text-white/55" : "text-[18px] text-white"}`}>
               {l.lead && <span className="font-bold" style={{ color: l.kind === "secret" ? "#cbb8ff" : l.from === you ? "#f7bb1f" : seatColour(l.from).hex }}>{l.lead} </span>}
               <span className={l.kind === "secret" ? "text-[#e6dcff]" : ""}>{l.text}</span>
             </p>
@@ -338,7 +341,7 @@ export function ChatPanel({ view, chat, mode, top, lift, onSend, onClose, onMore
       {ask && <p className="shrink-0 px-3 pb-1 text-center text-[12.5px] font-semibold text-[#f7bb1f]">{ask}</p>}
       {/* (owner 2026-12-07) the dropdowns only when announcing; hidden while the keyboard is up */}
       {!typing && loud && onSend && person !== null && (
-        <div className="flex shrink-0 items-center gap-2 px-2.5 pb-1.5 text-[13px] text-[#ffe7a6]">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2.5 pb-1.5 text-[13px] text-[#ffe7a6]">
           <span className="shrink-0">{isWord}</span>
           <select aria-label={isWord} className={select} value="" onChange={(e) => { if (e.target.value) setDraft(`${isWord} ${e.target.value}`); }}>
             <option value="">role</option>
@@ -354,13 +357,13 @@ export function ChatPanel({ view, chat, mode, top, lift, onSend, onClose, onMore
         </div>
       )}
       {/* (owner 2026-12-07) a 2-line box so a whole sentence fits; Enter sends */}
-      <form className="flex shrink-0 items-end gap-2 px-2.5 pb-[max(8px,env(safe-area-inset-bottom))]" onSubmit={(ev) => { ev.preventDefault(); void send(); }}>
-        <textarea value={draft} rows={2} onChange={(ev) => setDraft(typingText(ev.target.value))} maxLength={CHAT_MAX} enterKeyHint="send" disabled={!onSend}
+      <form className={`flex shrink-0 items-end gap-2 px-2 ${frame ? "pb-2" : "pb-[max(8px,env(safe-area-inset-bottom))]"}`} onSubmit={(ev) => { ev.preventDefault(); void send(); }}>
+        <textarea value={draft} rows={frame ? 1 : 2} onChange={(ev) => setDraft(typingText(ev.target.value))} maxLength={CHAT_MAX} enterKeyHint="send" disabled={!onSend}
           onKeyDown={(ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); void send(); } }}
           placeholder={hint} aria-label={hint}
-          className="h-[64px] min-w-0 flex-1 resize-none rounded-2xl bg-[#14224a] px-4 py-2 text-[16px] leading-[1.35] text-white outline-none shadow-[inset_0_0_0_1px_rgba(247,187,31,.35)] placeholder:text-[#ffe7a666] focus:shadow-[inset_0_0_0_1.5px_#f7bb1f] disabled:opacity-60" />
+          className={`${frame ? "h-[44px] px-3 py-[11px] text-[15px] leading-[1.35] [scrollbar-width:none]" : "h-[64px] px-4 py-2 text-[16px]"} min-w-0 flex-1 resize-none rounded-2xl bg-[#14224a] leading-[1.35] text-white outline-none shadow-[inset_0_0_0_1px_rgba(247,187,31,.35)] placeholder:text-[#ffe7a666] focus:shadow-[inset_0_0_0_1.5px_#f7bb1f] disabled:opacity-60`} />
         <button disabled={!draft.trim() || busy || !onSend} aria-label={loud ? "Announce" : "Send"}
-          className={`grid size-[48px] shrink-0 place-items-center rounded-full ${loud ? gold : "bg-[#2a3d73] text-[#f7bb1f]"} ${press}`}>
+          className={`grid ${frame ? "size-[44px]" : "size-[48px]"} shrink-0 place-items-center rounded-full ${loud ? gold : "bg-[#2a3d73] text-[#f7bb1f]"} ${press}`}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5l.01 6.6L15 12 3.01 13.9z" /></svg>
         </button>
       </form>
