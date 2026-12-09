@@ -403,7 +403,13 @@ export async function tick(code: string) {
     const humans = waiting.filter((x) => !isAuto(r, x));
     for (const x of waiting) {
       if (!waitingOn(s).includes(x)) continue;
-      if (isAuto(r, x)) { s = move(s, x, autoMove(r, bots, s, x)); continue; }
+      if (isAuto(r, x)) {
+        const m = autoMove(r, bots, s, x);
+        // (owner 2026-12-09) a bot parting with a Stone says where it goes (a thief may cover), on its own turn
+        const pre = isBot(r, x) ? bots.beforeMove(x, s, m) : null;
+        if (pre) s = move(s, x, { kind: "say", talk: pre });
+        s = move(s, x, m); continue;
+      }
       // [2.8] time ran out on a turn: the app passes for them AND picks the 3 to pass, in one go
       const wasTurn = s.phase.kind === "turn";
       s = move(s, x, timeoutMove(s, x));

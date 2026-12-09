@@ -2,7 +2,7 @@
 // from a stored game. A server call has no memory between requests, so each call rebuilds every bot's brain from the
 // game's own log: it reads the OLD events quietly (beliefs only, no talk), then the NEW ones out loud (it may answer).
 // What a bot already said is read back from the log, so a rebuilt bot never says the same hunch twice.
-import { Brain, decide, desperate, reconsider, voteEvidence, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
+import { Brain, decide, desperate, reconsider, voteEvidence, beforeMove, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
 import { next } from "@/rules/rng";
 import { ask, canSpeak, move, tell, type Move, type State, type Talk } from "@/rules/game";
 
@@ -55,6 +55,7 @@ export class BotTable {
   decide(seat: number, s: State): Move {
     return decide(this.brain(seat, s), s, this.r);
   }
+  beforeMove(seat: number, s: State, m: Move): Talk | null { return beforeMove(this.brain(seat, s), s, m); }
 
   /** ONE VOICE AT A TIME (owner 2026-11-23: "every bot chats at once — too messy and off putting"): every bot reads what
    *  just happened, but after each move only ONE bot says ONE thing out loud, and at most one whisper goes. Who speaks:
@@ -74,6 +75,7 @@ export class BotTable {
       if (!may) continue;
       for (const a of asks) { const at = s; priv.push(() => ask(at, bot.seat, a.to, a.card)); }
       for (const w of tells) { const at = s; (desperate(s, bot.seat) ? urgent : priv).push(() => tell(at, bot.seat, w.to, w.talk)); }
+      for (const t of b.defend(s)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) + 3 }); // (owner 2026-12-09) answer an accusation first
       for (const t of out.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) });
     }
     if (priv.length && s.phase.kind !== "over") {

@@ -140,6 +140,10 @@ export class Brain {
   /** (owner 2026-12-09) the Stone TAGS on the table, as a player reads them: who said they / someone holds a Stone, and
    *  who then took that player's cards with Hera Pheri — the tag travels with the cards */
   claimed: Record<number, Card | "STONE"> = {};
+  /** (owner 2026-12-09 "bots should defend the accusations too") accusations against me not yet answered: kept until
+   *  I may speak (my turn, a vote), then answered — before, an answer off my turn was dropped */
+  owed = new Map<number, "role" | "stone">();
+  private iAccused = new Set<number>();
   took: Record<number, { from: number; which: Card | "STONE" }> = {};
   /** the big plays I have already made with what I know (said once each) */
   played = new Set<string>();
@@ -207,6 +211,26 @@ export class Brain {
   }
   roundStart(s: State): number { for (let i = s.events.length - 1; i >= 0; i--) if (s.events[i].type === "round") return i; return 0; }
   /** someone I trust: known to be on my side, or (a villager) clearly less suspect than an unknown seat */
+  /** (owner 2026-12-09) my answer to the accusations against me, said when I may speak: who I am / "I have no Stone",
+   *  and the accuser named back (a villager names back one it doesn't trust; a thief any non-partner). At most 2 lines. */
+  defend(s: State): Talk[] {
+    const me = this.me(s);
+    if (!me.alive || !this.owed.size) return [];
+    const out: Talk[] = [];
+    const mine = this.side(s), holds = me.hand.some(isStone);
+    let from = -1;
+    for (const [x, kind] of this.owed) {
+      if (!s.players[x]?.alive) continue;
+      if (kind === "stone" && (mine === "T" || !holds)) out.push({ t: "stone", target: this.seat, has: false });
+      else if (!out.some((t) => t.t === "claim")) out.push(this.selfLine(s));
+      from = x; break;
+    }
+    if (from >= 0) {
+      const partner = this.known[from] !== undefined && sideOf(this.known[from]) === "T";
+      if (mine === "V" ? !this.trusts(s, from) : !partner) out.push({ t: "accuse", target: from });
+    }
+    return out.slice(0, 2);
+  }
   trusts(s: State, x: number): boolean { return this.known[x] ? sideOf(this.known[x]) === this.side(s) : this.side(s) === "V" && this.p(s)[x] < this.trust(0.15); }
   /** (kept 2026-11-23, off with BRAIN_TRY=-R) "below x is someone I trust" was tuned at 5 players (an unknown seat = 25% thief). At 12 players an
    *  unknown seat is 45% thief, so nobody ever got under 0.2 and villagers never trusted, told or traded. Scale the bar. */
@@ -486,7 +510,8 @@ export class Brain {
         case "say": {
           // (owner 2026-11-22, game KU7KB: "I am Baba" x12) the server rebuilds a bot every call, so what I already
           // said comes back from the log — each "say once" line stays once
-          if (actor === this.seat) { this.markSaid(d.talk as Talk); this.noteAnswer(d.talk as Talk, e.n); break; }
+          if (actor === this.seat) { this.markSaid(d.talk as Talk); this.noteAnswer(d.talk as Talk, e.n); this.owed.clear();
+            if ((d.talk as Talk).t === "accuse") this.iAccused.add((d.talk as { target: number }).target); break; }
           if (actor === undefined) break;
           const k = d.talk as Talk;
           this.said[actor] = (this.said[actor] ?? 0) + 1;
@@ -552,7 +577,8 @@ export class Brain {
         if (target === this.seat) {
           if (says === "T") { this.accusedMe[from] = (this.accusedMe[from] ?? 0) + 1; this.pointed[this.seat] = (this.pointed[this.seat] ?? 0) + 1;
             if (this.sideThen(s) === "V") this.weigh("small", (h) => (this.isT(h, from) ? 1.6 : 1)); // a wrong guess about me — maybe a lie
-            if (!this.answered.has(from) && next(r) < this.rate("counter")) this.answered.add(from), this.out.push(this.selfLine(s), { t: "accuse", target: from }); // [32]
+            // no ping-pong: an accusation back from someone I already named needs no answer
+            if (!this.hearingPrivate && !this.iAccused.has(from)) this.owed.set(from, this.owed.get(from) ?? "role"); // answered when I may speak (defend)
           }
           break;
         }
@@ -596,6 +622,7 @@ export class Brain {
         if (caught) { this.weigh("robbed", (h) => (this.isT(h, from) ? 3 : 1)); if (this.sideThen(s) === "V") this.out.push({ t: "accuse", target: from }); }
         else this.stone[target] = k.has ? Math.max(this.stone[target] ?? 0, k.which ? 0.7 : 0.5) : (this.stone[target] ?? 0) * 0.5;
         if (this.hearingPrivate) break; // a tag is what the TABLE heard
+        if (k.has && target === this.seat && from !== this.seat) this.owed.set(from, "stone"); // "X has the Bhadra Stone" about me
         if (k.has) this.claimed[target] = k.which ?? "STONE";
         else if (!caught) { delete this.claimed[target]; delete this.took[target]; }
         break;
@@ -997,6 +1024,9 @@ function chooseTurn(b: Brain, s: State, r: R): Move {
   }
   if (pair("HERA_PHERI")) {
     const bar = (EXP.includes("X") && mine === "V") || (TRY.includes("h") && mine === "T") ? 0.3 : 0.5;
+    // (owner 2026-12-09 "give thieves weapons") a thief robs the Stone TAGS: whoever said out loud they hold a Stone
+    const tagged = mine === "T" ? o.filter((x) => b.claimed[x] !== undefined && p[x] < 0.6 && !(b.known[x] && sideOf(b.known[x]) === "T")) : [];
+    if (tagged.length) return { kind: "play", card: "HERA_PHERI", target: argmax(tagged, (x) => (b.stone[x] ?? 0) + (b.took[x] ? 0.5 : 0)) };
     const rich = o.filter((x) => (b.stone[x] ?? 0) > bar && (mine === "V" ? p[x] > 0.4 : p[x] < 0.6));
     if (rich.length) return { kind: "play", card: "HERA_PHERI", target: argmax(rich, (x) => b.stone[x]!) };
   }
@@ -1142,11 +1172,36 @@ export function voteEvidence(b: Brain, s: State): Talk | null {
     && e.n > ((s.phase as { opened?: number }).opened ?? 0) - 1);
   const live = (x: number) => x !== b.seat && Boolean(s.players[x]?.alive);
   const asStone = (w: Card | "STONE") => (w === "STONE" ? undefined : (w as "TUNGA_STONE"));
+  if (mine === "T") {
+    // (owner 2026-12-09 "give thieves weapons") FRAME: a thief that is (or whose partner is) in trouble names a villager
+    // as the Stone-holder when the vote opens, so the evidence clashes and the table has to judge who lies
+    const mates = (x: number) => x === b.seat || (b.known[x] !== undefined && sideOf(b.known[x]) === "T");
+    const hot = Object.keys(b.took).some((k) => mates(Number(k))) || s.players.some((q) => q.alive && mates(q.seat) && (b.claimed[q.seat] !== undefined || (b.pointed[q.seat] ?? 0) >= 2));
+    if (!hot || b.roll(`frame:${(s.phase as { opened?: number }).opened ?? 0}`) > b.skill.lies) return null;
+    const pick = argmax(s.players.filter((q) => live(q.seat) && !mates(q.seat)).map((q) => q.seat), (x) => (b.stone[x] ?? 0) + (b.pointed[x] ?? 0) * 0.2);
+    if (pick === undefined || said(pick)) return null;
+    return { t: "stone", target: pick, has: true, which: "BHADRA_STONE" };
+  }
   if (mine === "V") {
     for (const [k, st] of Object.entries(b.stoneWent)) { const x = Number(k); if (live(x) && p[x] > 0.3 && !said(x)) return { t: "stone", target: x, has: true, which: st[0] as "TUNGA_STONE" }; }
     for (const [k, t] of Object.entries(b.took)) { const x = Number(k); if (live(x) && !b.trusts(s, x) && !said(x)) return { t: "stone", target: x, has: true, which: asStone(t.which) }; }
   }
   return null;
+}
+
+/** (owner 2026-12-09) said out loud on my own turn just before a move:
+ *  - a villager parting with a Stone names who gets it ("Raju has the Tunga Stone") — the tag goes on Raju;
+ *  - a thief that took a tagged Stone-holder's cards covers by saying the same about the player it passes to
+ *    (true or not), so the "Took" tag isn't the end of the story. */
+export function beforeMove(b: Brain, s: State, m: Move): Talk | null {
+  if (m.kind !== "give" || !canSpeak(s, b.seat)) return null;
+  const to = nextLiving(s, b.seat);
+  const st = m.cards.filter(isStone);
+  if (b.side(s) === "V") return st.length ? { t: "stone", target: to, has: true, which: st[0] as "TUNGA_STONE" } : null;
+  const took = b.took[b.seat];
+  if (!took || b.roll(`cover:${s.events.length}`) > b.skill.lies) return null;
+  if (b.known[to] && sideOf(b.known[to]) === "T") return null; // never point at a partner
+  return { t: "stone", target: to, has: true, which: took.which === "STONE" ? undefined : (took.which as "TUNGA_STONE") };
 }
 
 /** THE OPEN VOTE, LIVE (owner 2026-11-22: "why didn't bots tie my vote to save an elimination"). Every vote shows as it
@@ -1282,6 +1337,7 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
       if (!canSpeak(s, b.seat)) continue;
       for (const a of asks) { const at = s; priv.push(() => ask(at, b.seat, a.to, a.card)); }
       for (const w of tells) { const at = s; (desperate(s, b.seat) ? urgent : priv).push(() => tell(at, b.seat, w.to, w.talk)); }
+      for (const t of b.defend(s)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) + 3 }); // answer first
       for (const t of outs.filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) });
     }
     if (priv.length) { try { s = priv[Math.floor(next(r) * priv.length)](); } catch { /* seats moved */ } }
@@ -1320,7 +1376,10 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
     const who = waitingOn(s)[0];
     if (s.phase.kind === "turn") turns++;
     if (probe) probe(s, bots);
-    s = move(s, who, decide(bots[who], s, r));
+    const m = decide(bots[who], s, r);
+    const pre = beforeMove(bots[who], s, m);
+    if (pre) s = move(s, who, { kind: "say", talk: pre });
+    s = move(s, who, m);
   }
   done?.(s);
   const ev = s.events;
