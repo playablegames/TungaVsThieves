@@ -12,6 +12,7 @@
 //   ?box=3        open the tap-a-player box on seat 3 (Chat + tags)
 //   ?ask=role     the player after you asks your role out loud (&priv=1 by whisper; ask=stone: your Stones)
 //   ?chat=1       sample chat: whispers to you, a group, table talk (your own messages are added as you send)
+//   ?phase=end      a whole bot game played out (&seed=5): the real end story (What happened)
 //   ?phase=lobby  the waiting room (n seated, you host) — preview only, nothing is sent
 //   ?moment=tk|tkhit|dal  a Teer Kaman miss / hit, or a Dal Badal, 2.5 s after opening
 //   ?phone=1      show it inside a true 442×884 phone frame (headless Chrome can't make a window that narrow)
@@ -69,6 +70,11 @@ export default function DevTable() {
       s.players[(o.you + 2) % n].alive = false; s.players[(o.you + 2) % n].hand = [];
       s.phase = { kind: "over", winner: village ? "V" : "T", reason: village ? "Villagers protected the Stones." : `${thief.role} got away with the Bhadra Stone.` };
       return { s, you: o.you };
+    }
+    if (phase === "end") { // (2026-12-09) a whole bot game played out: the real end story
+      let end: State | null = null;
+      playGame(n, Number(q.get("seed")) || 5, SKILLS.average, undefined, (x) => { end = x; });
+      if (end) return { s: end as State, you: 0 };
     }
     if (phase === "played") {
       // ?phase=played: bots play real turns; you are the first player whose turn comes with a pair after 3+ plays this round

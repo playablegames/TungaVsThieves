@@ -621,5 +621,12 @@ export function view(s: State, seat: number) {
       role: p.seat === seat || over ? p.role : null, side: p.seat === seat || over ? p.side : null,
     })),
     events: s.events.filter((e) => e.to === "all" || e.to.includes(seat)),
+    // (owner 2026-12-09 "show who was who and what happened") once the game is over: the whole game's public moves AND
+    // everyone's secret results, for the end story — kept apart from `events` so nothing on the table reads them as yours.
+    // Never whispers, reports or the server's analytics.
+    ...(over ? { story: s.events.filter((e) => e.to === "all" || (e.to.length > 0 && STORY_PRIVATE.has(e.type))) } : {}),
   };
 }
+
+/** the secret results that may go to everyone once the game is over */
+const STORY_PRIVATE = new Set(["role", "kundli", "talashi", "stole", "robbed", "teer_kaman_shown", "bhukamp_got", "gave"]);
