@@ -7,10 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run",
-    "test:fast": "vitest run --exclude src/engine/__tests__/fuzz.test.ts",
-    "test:slow": "vitest run src/engine/__tests__/fuzz.test.ts",
-    "fuzz": "vitest run src/engine/__tests__/fuzz.test.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "@remotion/player": "4.0.535",

@@ -96,7 +96,7 @@ export function talkyOf(name: string): number { return 0.45 + (hashStr(name) % 1
 // (owner 2026-12-10, game LKTGJ) 1 counter-claim as a reaction · 2 villagers never lie about their role · 3 a Stone found by
 // Talashi is remembered and told · 4 a villager holds its vote on a suspect about to go out
 // 5 the last word: at the final vote every living bot makes its case before it votes
-const EXP = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.BRAIN_EXP ?? "KSTVPCALFHQXWD12345";
+const EXP = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.BRAIN_EXP ?? "KSTVPCALFHQXWD123456";
 const ENV = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const TRY = ENV.BRAIN_TRY ?? "";
 const M = { honest: 0.9, hunch: 1.6, ballot: 1.4, aim: 0.7, liar: 0.6, steal: 1.5 };
@@ -598,18 +598,20 @@ export class Brain {
     const heat = Math.max(this.pressure(s), Object.keys(this.accusedMe).length ? 0.4 : 0, s.phase.kind === "vote" ? 0.6 : 0);
     return 0.4 * chatty + 0.7 * heat + 0.4 * (this.roll(key) - 0.5);
   }
+  /** what I said about a role card before a Dal Badal moved it doesn't count as said: from which event on it counts */
+  since(...seats: number[]): number { return EXP.includes("6") && this.db && seats.some((x) => this.db!.seats.includes(x)) ? this.db.at + 1 : 0; }
   /** living players who said out loud that they hold MY role */
   impostors(s: State): number[] {
     if (!EXP.includes("1") || !this.me(s).alive || this.side(s) !== "V") return [];
-    if (this.db?.seats.includes(this.seat)) return []; // afterShuffle argues about the new card
+    if (!EXP.includes("6") && this.db?.seats.includes(this.seat)) return []; // EXP 6: the three answers also after a Dal Badal
     return living(s).map((q) => q.seat).filter((x) => x !== this.seat && this.loudClaims[x] === this.me(s).role);
   }
   /** the spoken half, a REACTION: any time. Worked out from the log each time, so a line that lost its place to another
    *  voice is said at the next move, once. */
   counter(s: State): Talk | null {
     const me = this.me(s), all = this.impostors(s);
-    if (all.some((x) => this.answerTo(s, x) === "reveal") && !this.saidSince(s, 0, (t) => t.t === "claim" && t.role === me.role)) return { t: "claim", role: me.role };
-    const x = all.find((y) => this.answerTo(s, y) !== "quiet" && !this.saidSince(s, 0, (t) => t.t === "accuse" && t.target === y));
+    if (all.some((x) => this.answerTo(s, x) === "reveal") && !this.saidSince(s, this.since(this.seat), (t) => t.t === "claim" && t.role === me.role)) return { t: "claim", role: me.role };
+    const x = all.find((y) => this.answerTo(s, y) !== "quiet" && !this.saidSince(s, this.since(this.seat, y), (t) => t.t === "accuse" && t.target === y));
     if (x === undefined) return null;
     const taken = Object.values(this.known), free = [...new Set(s.rolesInPlay)].filter((r) => sideOf(r) === "T" && !taken.includes(r));
     return { t: "accuse", target: x, ...(free.length ? { role: free[Math.floor(this.roll(`as:${x}`) * free.length)] } : {}) };
@@ -665,7 +667,8 @@ export class Brain {
       const taken = others.map((x) => this.claims[x]).find((role) => sideOf(role) === "V");
       return { t: "claim", role: taken && will("dbDup", this.rate("dupClaim")) ? taken : this.fakeRole(s) };
     }
-    const clash = living(s).map((q) => q.seat).filter((x) => x !== this.seat && this.claims[x] === me.role);
+    // someone holds up my new role: counter() picks one of the three answers
+    const clash = EXP.includes("6") ? [] : living(s).map((q) => q.seat).filter((x) => x !== this.seat && this.claims[x] === me.role);
     if (!claimed) return (clash.length || pressed || this.villageLosing(s)) && will("dbTruth", nerve) ? { t: "claim", role: me.role } : null;
     const x = clash.find((y) => !this.saidSince(s, since, (t) => t.t === "accuse" && t.target === y));
     return x !== undefined && this.saidSince(s, since, (t) => t.t === "claim" && t.role === me.role) ? { t: "accuse", target: x } : null;
@@ -1362,7 +1365,7 @@ export function lastWord(b: Brain, s: State): Talk | null {
   if (b.side(s) === "V") {
     const caught = o.find(thief);
     if (caught !== undefined) return { t: "saw_role", target: caught, role: b.known[caught] };
-    if ((b.impostors(s).length || (b.pointed[b.seat] ?? 0) >= 1) && !b.saidSince(s, 0, (t) => t.t === "claim" && t.role === me.role)) return { t: "claim", role: me.role };
+    if ((b.impostors(s).length || (b.pointed[b.seat] ?? 0) >= 1) && !b.saidSince(s, b.since(b.seat), (t) => t.t === "claim" && t.role === me.role)) return { t: "claim", role: me.role };
     const doubt = o.filter((x) => !b.trusts(s, x));
     return doubt.length ? { t: "accuse", target: argmax(doubt, (x) => p[x]) } : null;
   }

@@ -58,14 +58,22 @@ describe("bots after a Dal Badal", () => {
     }
     expect(lines).toBeGreaterThan(0);
   });
-  it("someone claims my new role: I say mine, then name them, even when the village is doing fine", () => {
-    const { after, four } = shuffled((b, s, f) => s.players[f[1]].side === "V" && b.players[f[1]].side === "V" && brain(s, f[1]).roll(`dbTruth:${brain(s, f[1]).db!.at}`) < 0.95);
+  it("someone claims my new role: the same three answers as ever (quiet, accuse, reveal), by how bold I am", () => {
+    const { after, four } = shuffled((b, s, f) => s.players[f[1]].side === "V" && b.players[f[1]].side === "V");
     const me = four[1], liar = four[0], role = after.players[me].role;
-    expect(brain(after, me).afterShuffle(after)).toBeNull(); // first round, nobody asks: quiet
-    let s = say(after, liar, { t: "claim", role });
-    expect(brain(s, me).afterShuffle(s)).toEqual({ t: "claim", role });
-    s = say(s, me, { t: "claim", role });
-    expect(brain(s, me).afterShuffle(s)).toEqual({ t: "accuse", target: liar });
+    expect(brain(after, me).counter(after)).toBeNull(); // nobody claims it: nothing to answer
+    const s = say(after, liar, { t: "claim", role });
+    const as = (how: "quiet" | "accuse" | "reveal", x: State) => { const b = brain(x, me); b.answerTo = () => how; return b.counter(x); };
+    expect(as("quiet", s)).toBeNull();
+    expect(as("accuse", s)).toMatchObject({ t: "accuse", target: liar });
+    expect(as("reveal", s)).toEqual({ t: "claim", role });
+    expect(as("reveal", say(s, me, { t: "claim", role }))).toMatchObject({ t: "accuse", target: liar });
+  });
+  it("what I said before the shuffle doesn't count as said: the cards were others then", () => {
+    const { after, four } = shuffled((b, s, f) => s.players[f[1]].side === "V" && b.players[f[1]].side === "V", (s, f) => say(s, f[1], { t: "accuse", target: f[0] }));
+    const me = four[1], liar = four[0], s = say(after, liar, { t: "claim", role: after.players[me].role });
+    const b = brain(s, me); b.answerTo = () => "accuse";
+    expect(b.counter(s)).toMatchObject({ t: "accuse", target: liar });
   });
   it("a shuffled thief never names its thief role", () => {
     const { after, four } = shuffled((_, s, f) => f.slice(1).some((x) => s.players[x].side === "T"));
