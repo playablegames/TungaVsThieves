@@ -17,6 +17,7 @@
 //   ?phase=lobby  the waiting room (n seated, you host) — preview only, nothing is sent
 //   ?moment=tk|tkhit|dal  a Teer Kaman miss / hit, or a Dal Badal, 2.5 s after opening
 //   ?argue=1      an argument is on: role and Stone claims above the players who said them (&who=all: everyone talks)
+//   ?play=1       a whole bot game plays by itself, one move every 3.5 s (&seed=5, &from=20 starts at move 20, &hold=1 stays there, &seat=0 whose eyes)
 //   ?long=1       the longest names allowed (12 letters)
 //   ?intro=1      the start of a game: Welcome film, who wins, roles in play (off by default in dev)
 //   ?phone=1      show it inside a true 442×884 phone frame (headless Chrome can't make a window that narrow)
@@ -56,6 +57,7 @@ export default function DevTable() {
   const voting = q.get("vote") === "open";
   const phase = q.get("phase");
   const start = useMemo(() => {
+    if (q.get("seat")) return { s: opening(n, false).s, you: Number(q.get("seat")) }; // with ?play=1: whose eyes
     if (phase === "bhukamp") {
       const o = opening(n, false, "BHUKAMP");
       return { s: move(o.s, (o.you + 1) % n, { kind: "play", card: "BHUKAMP" }), you: o.you };
@@ -114,6 +116,21 @@ export default function DevTable() {
     const from = (start.you + 1) % n;
     return askPriv ? tell(start.s, from, start.you, { t: "ask", target: start.you, what: askQ }) : move(start.s, from, { kind: "say", talk: { t: "ask", target: start.you, what: askQ } });
   });
+  const playing = q.get("play");
+  useEffect(() => {
+    if (!playing) return;
+    const frames: State[] = [];
+    playGame(n, Number(q.get("seed")) || 5, SKILLS.sharp, (x) => { frames.push(structuredClone(x)); }, (x) => { frames.push(structuredClone(x)); });
+    for (const f of frames) {
+      const old = f.players.map((p) => p.name); // real names, as players see them
+      f.players.forEach((p, i) => { p.name = NAMES[i]; });
+      for (const e of f.events) old.forEach((o, i) => { e.msg = e.msg.split(o).join(NAMES[i]); });
+    }
+    let i = Number(q.get("from")) || 0;
+    const step = () => { if (frames[i]) setS(frames[i++]); };
+    const first = setTimeout(step, 0), id = q.get("hold") ? undefined : setInterval(step, 3500);
+    return () => { clearTimeout(first); clearInterval(id); };
+  }, [playing, n, q]);
   const [deadline] = useState(() => Date.now() + 14000);
   const now = useCallback(() => Date.now(), []);
   const demo = q.get("vote");
@@ -135,6 +152,20 @@ export default function DevTable() {
   }, [demo, n, start.you]);
   // (2026-12-05) chat preview: what you send is added here (the real server does it online)
   const [said, setSaid] = useState<TableView["events"]>(() => {
+    // ?map=1: the most text a seat can hold: a claim with a Stone, and two lines from others (&past=1: after a Dal Badal)
+    if (q.get("map")) {
+      const at = (k: number) => (start.you + k) % n, roles = ["Sarpanch", "Teacher", "Kisaan", "Baba"];
+      const ev = (i: number, seat: number, talk: object) => ({ n: 80000 + i, to: "all", type: "say", msg: "", data: { seat, talk } });
+      const all = Array.from({ length: n }, (_, k) => [
+        ev(k * 10, at(k), { t: "claim", role: roles[k % 4] }), ev(k * 10 + 1, at(k), { t: "stone", target: at(k), has: k % 3 === 0, which: "BHADRA_STONE" }),
+        ev(k * 10 + 2, at(k + 1), { t: "accuse", target: at(k), role: "Lootera" }), ev(k * 10 + 3, at(k + 2), { t: "accuse", target: at(k), role: "Lootera" }),
+        ev(k * 10 + 4, at(k + 3), { t: "stone", target: at(k), has: true, which: "TUNGA_STONE" }),
+        { n: 80500 + k, to: "all", type: "pass", msg: "", data: { seat: at(k), n: 3 } },
+      ]).flat();
+      for (let k = 0; k < n; k++) all.unshift({ n: 79000 + k, to: "all", type: "turn", msg: "", data: { seat: at(k) } } as never);
+      if (q.get("past")) all.push({ n: 80900, to: "all", type: "dal_badal", msg: "", data: { seat: at(1), role: "Daku", targets: [at(2), at(3), at(0)] } } as never);
+      return all as unknown as TableView["events"];
+    }
     if (!q.get("chat")) return [];
     const A = (start.you + 1) % n, B = (start.you + 3) % n, C = (start.you + 5) % n, nm = (x: number) => start.s.players[x].name;
     return [

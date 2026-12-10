@@ -2,7 +2,7 @@
 // player who SAID them: they sit above the speaker, never on the player they are about. They stay until the speaker's
 // next turn begins, then live only in the chat file. No label, no tick, nothing struck out: the table judges.
 import { CARD } from "@/lib/cards";
-import type { Card } from "@/rules/game";
+import type { Card, Talk } from "@/rules/game";
 import type { TableView } from "@/server/game";
 
 type Ev = TableView["events"][number];
@@ -64,4 +64,100 @@ export function lastMoves(events: Ev[], names: string[], you: number): Record<nu
     else if (e.type === "dal_badal") played("DAL_BADAL");
   }
   return out;
+}
+
+/** WHO THEY MIGHT BE, as text below each player (owner 2026-12-10: "what you say goes over in the cream bubble and the role
+ *  claims are below the person, so we're trying to map who the player is based on the claims"). First their own claim in
+ *  quotes, then what others say about them, always with whose word it is: it must never read as a fact. Out loud only, true
+ *  or false alike; the game never judges, moves or ticks a claim. After a Dal Badal the words about a shuffled role card
+ *  turn into the past ("I was Teacher", "Shyam said Chor"). Worked out from the log: a reload brings it back. */
+export interface Below { own: string | null; others: string[] }
+type Claim = { text: string; how?: "Kundli" | "Talashi"; past?: boolean; n: number };
+type Own = { role?: string; first?: string; was?: string; village?: boolean; stone?: string };
+const THIEF_WORD = new Set(["thief", "Chor", "Lootera", "Gunda", "Daku"]);
+const stoneName = (w?: string) => (w?.startsWith("TUNGA") ? "Tunga Stone" : w?.startsWith("BHADRA") ? "Bhadra Stone" : "a Stone");
+
+/** `hold`: a player whose own words are still in their bubble, from that event on: the claim comes down when it ends.
+ *  `shown`: every loud event that became a line (the number above a card doesn't count those) */
+export function whoTheyMightBe(events: Ev[], names: string[], you: number, hold: Record<number, number> = {}): { below: Record<number, Below>; shown: Set<number> } {
+  const own: Record<number, Own> = {};
+  const said: Record<number, Record<number, { role?: Claim; stone?: Claim }>> = {}; // about whom -> who said it
+  const out = new Set<number>(), shown = new Set<number>();
+  let lastAnnounce = -1;
+  const hear = (from: number, k: Talk, n: number) => {
+    const x = k.t === "claim" ? from : "target" in k ? k.target : -1;
+    if (x < 0 || out.has(x) || k.t === "ask") return; // questions and reactions are no claims
+    if (x === from) {
+      if (k.t !== "claim" && k.t !== "vouch" && k.t !== "stone" && k.t !== "retract") return;
+      shown.add(n);
+      if (n >= (hold[x] ?? Infinity)) return;
+      const o = (own[x] ??= {});
+      if (k.t === "claim") { if (o.role && o.role !== k.role) o.first = o.role; o.role = k.role; delete o.was; }
+      else if (k.t === "vouch") o.village = true;
+      else if (k.t === "stone") o.stone = k.has ? `have ${stoneName(k.which)}` : "no Stone";
+      else if (k.what === "stone") delete o.stone;
+      else { delete o.role; delete o.first; delete o.was; delete o.village; }
+      return;
+    }
+    const w = ((said[x] ??= {})[from] ??= {});
+    switch (k.t) {
+      case "vouch": w.role = { text: "villager", n }; break;
+      case "accuse":
+        // "thief" after "Chor" says less: the exact word stays
+        if (!k.role && w.role && !w.role.past && THIEF_WORD.has(w.role.text)) break;
+        if (w.role?.how && !w.role.past && w.role.text === k.role) break; // their Kundli already says it
+        w.role = { text: k.role ?? "thief", n }; break;
+      case "saw_role": w.role = { text: k.role, how: "Kundli", n }; break;
+      case "stone": w.stone = { text: k.has ? stoneName(k.which) : "no Stone", n }; break;
+      case "saw_cards": { const s = k.cards.find((c) => c.endsWith("STONE")); w.stone = { text: s ? stoneName(s) : "no Stone", how: "Talashi", n }; break; }
+      case "retract": delete w[k.what === "stone" ? "stone" : "role"]; break;
+    }
+    shown.add(n);
+  };
+  for (const e of events) {
+    const d = (e.data ?? {}) as { seat?: number; talk?: Talk; talks?: Talk[]; targets?: number[]; about?: number; tag?: { role?: string; stone?: string } };
+    if (typeof d.seat !== "number") continue;
+    if (e.type === "out") { out.add(d.seat); delete own[d.seat]; delete said[d.seat]; } // their words about others stay
+    else if (e.type === "dal_badal") for (const x of [d.seat, ...(d.targets ?? [])]) {
+      const o = own[x];
+      if (o) { if (o.role) o.was = o.role; else delete o.was; delete o.role; delete o.first; delete o.village; }
+      for (const w of Object.values(said[x] ?? {})) if (w.role) { if (w.role.past || w.role.how) delete w.role; /* (owner 2026-12-10) a Kundli of a shuffled card is void */ else w.role = { ...w.role, past: true }; }
+    } else if (e.type === "say" && d.talk) hear(d.seat, d.talk, e.n);
+    else if (e.type === "announce") {
+      lastAnnounce = e.n;
+      // the picked sentence keeps the exact role: the word reader hears "Raju is Chor" as "a thief"
+      const x = d.about ?? d.seat;
+      if (d.tag?.role) hear(d.seat, x === d.seat ? { t: "claim", role: d.tag.role } : { t: "accuse", target: x, role: d.tag.role }, e.n);
+      if (d.tag?.stone) hear(d.seat, { t: "stone", target: x, has: d.tag.stone !== "NONE", which: d.tag.stone === "TUNGA" ? "TUNGA_STONE" : d.tag.stone === "BHADRA" ? "BHADRA_STONE" : undefined }, e.n);
+    } else if (e.type === "heard") {
+      const same = e.n - 1 === lastAnnounce, tag = same ? (events.find((a) => a.n === lastAnnounce)?.data as { tag?: { role?: string }; about?: number } | undefined) : undefined;
+      for (const k of d.talks ?? []) {
+        // "Raju is Kisaan" was picked: "Raju is with the village" from the word reader says less
+        if (tag?.tag?.role && (k.t === "vouch" || k.t === "accuse") && k.target === tag.about) continue;
+        hear(d.seat, k, same ? lastAnnounce : e.n);
+      }
+    }
+  }
+  const nm = (x: number) => (names[x] ?? "").replace(/\s*🤖/u, "");
+  const below: Record<number, Below> = {};
+  for (const x of new Set([...Object.keys(own), ...Object.keys(said)].map(Number))) {
+    const o = own[x] ?? {};
+    const role = o.role ? (o.first && o.first !== o.role ? `First ${o.first}, now ${o.role}` : `I am ${o.role}`)
+      : o.was ? `I was ${o.was}${o.village ? ", now with the village" : ""}` : o.village ? "I am with the village" : null;
+    const mine = role ? (o.stone ? `${role}, ${o.stone}` : role) : o.stone ? `I have ${o.stone.replace(/^have /, "")}` : null;
+    // the same word from several players is one line; a Kundli or Talashi is one player's own
+    const lines: Record<string, { who: number[]; c: Claim; n: number }> = {};
+    for (const [from, w] of Object.entries(said[x] ?? {})) for (const c of [w.role, w.stone]) if (c) {
+      const l = (lines[`${c.text}|${c.past ?? ""}|${c.how ? `${c.how}${from}` : ""}`] ??= { who: [], c, n: 0 });
+      l.who.push(Number(from)); l.n = Math.max(l.n, c.n);
+    }
+    const others = Object.values(lines).sort((a, b) => Number(a.c.past ?? false) - Number(b.c.past ?? false) || b.who.length - a.who.length || b.n - a.n).map(({ who, c }) => {
+      if (c.how) return `${who[0] === you ? "Your" : `${nm(who[0])}'s`} ${c.how}: ${c.text}`;
+      const by = [...who].sort((a, b) => Number(b === you) - Number(a === you)).map((s) => (s === you ? "You" : nm(s)));
+      const verb = c.past ? "said" : who.length > 1 || who[0] === you ? "say" : "says";
+      return `${by.length > 2 ? by.length : by.join(", ")} ${verb} ${c.text}`;
+    });
+    if (mine || others.length) below[x] = { own: mine, others };
+  }
+  return { below, shown };
 }

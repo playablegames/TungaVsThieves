@@ -2,7 +2,7 @@
 // from a stored game. A server call has no memory between requests, so each call rebuilds every bot's brain from the
 // game's own log: it reads the OLD events quietly (beliefs only, no talk), then the NEW ones out loud (it may answer).
 // What a bot already said is read back from the log, so a rebuilt bot never says the same hunch twice.
-import { Brain, decide, desperate, reconsider, voteEvidence, beforeMove, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
+import { Brain, decide, desperate, reconsider, voteEvidence, lastWord, beforeMove, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
 import { next } from "@/rules/rng";
 import { ask, canReact, canSpeak, move, tell, type Move, type State, type Talk } from "@/rules/game";
 
@@ -77,10 +77,14 @@ export class BotTable {
       if (canReact(s, bot.seat)) {
         const owes = b.afterShuffle(s); // (owner 2026-12-10) the argument after a Dal Badal goes first
         if (owes) said.push({ seat: bot.seat, talk: owes, prio: 7 });
+        const mineIs = b.counter(s); // (owner 2026-12-10) someone claimed my role: "I am Sarpanch", then their name
+        if (mineIs) said.push({ seat: bot.seat, talk: mineIs, prio: 6 });
         for (const t of b.defend(s)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) + 3 }); // answer an accusation first
         for (const t of reacts.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) + 2 });
       }
       if (!may) continue;
+      const found = b.foundStone(s); // (owner 2026-12-10) "Chirag has the Tunga Stone": not held back by one line a round
+      if (found) said.push({ seat: bot.seat, talk: found, prio: 5 });
       for (const t of out.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) });
       for (const a of asks) { const at = s; priv.push(() => ask(at, bot.seat, a.to, a.card)); }
       for (const w of tells) { const at = s; (desperate(s, bot.seat) ? urgent : priv).push(() => tell(at, bot.seat, w.to, w.talk)); }
@@ -100,15 +104,16 @@ export class BotTable {
     return s;
   }
 
-  /** (owner 2026-12-09) a vote is open: a bot that hasn't voted yet says its hard evidence FIRST (at most 2 lines) */
+  /** (owner 2026-12-09) a vote is open: a bot that hasn't voted yet says its hard evidence FIRST (at most 2 lines);
+   *  (owner 2026-12-10) at the FINAL vote every living bot has its last word */
   evidence(s: State): State {
     const ph = s.phase;
     if (ph.kind !== "vote") return s;
     let lines = 0;
     for (const bot of this.bots) {
-      if (lines >= 2 || s.phase.kind !== "vote") break;
+      if (s.phase.kind !== "vote" || (lines >= 2 && !s.phase.final)) break;
       if (bot.seat in (s.phase.ballots as Record<number, unknown>) || !canSpeak(s, bot.seat)) continue;
-      const t = voteEvidence(this.brain(bot.seat, s), s);
+      const b = this.brain(bot.seat, s), t = s.phase.final ? lastWord(b, s) : voteEvidence(b, s);
       if (t) { s = move(s, bot.seat, { kind: "say", talk: t }); lines++; }
     }
     return s;

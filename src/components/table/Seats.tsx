@@ -4,20 +4,13 @@
 /* eslint-disable @next/next/no-img-element */
 import { ROLE_BACK, roleArt } from "@/components/CardIcon";
 import { isThiefRole, type Note } from "./knowledge";
-import { PLAY_BOX, W, seatSpot } from "./layout";
-import type { LastMove, Said } from "./live";
+import { PLAY_BOX, W, seatSpot, belowSpot, seatCard, YOU_UP } from "./layout";
+import type { Below, LastMove, Said } from "./live";
 
 /** the centre box (layout.ts PLAY_BOX). A seat beside it gets the strip between the box and
  *  the edge for its chip + tags (width + shift so the strip's middle sits under it); other seats: null */
 const BOX_HALF = PLAY_BOX.w / 2 + 5;
 const BOX_END = PLAY_BOX.top + PLAY_BOX.h;
-function side(x: number, y: number): React.CSSProperties | undefined {
-  const top = y + 40, bottom = y + 120; // the chip + tags sit ~40-120 below the seat's middle
-  if (bottom < PLAY_BOX.top - 4 || top > BOX_END || Math.abs(x - W / 2) < BOX_HALF) return undefined;
-  const [a, b] = x < W / 2 ? [4, W / 2 - BOX_HALF] : [W / 2 + BOX_HALF, W - 4];
-  return { width: b - a, transform: `translateX(${(a + b) / 2 - x}px)` };
-}
-
 /** "thinking…" (~88 wide) slides sideways off the centre box */
 function thinkShift(x: number, y: number): number {
   if (y - 46 < PLAY_BOX.top || y - 76 > BOX_END + 4 || Math.abs(x - W / 2) < 40) return 0;
@@ -39,7 +32,7 @@ export const sideBadge = (role: string) => (isThiefRole(role) ? "/art/badges/thi
 
 export interface SeatInfo { seat: number; name: string; alive: boolean; cards?: number; role?: string | null; hand?: string[] | null }
 
-export function Seats({ clock = null, spot = null, lit = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, thinking = null, saying = {}, notes = {}, whispering = [], unread = {}, live = {} }: {
+export function Seats({ clock = null, below, spot = null, lit = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, thinking = null, saying = {}, notes = {}, whispering = [], unread = {}, live = {} }: {
   players: SeatInfo[]; you: number; myRole: string | null; active: number[];
   /** (owner 2026-12-06) a moment on the table: these seats glow, everyone else dims */
   spot?: number[] | null;
@@ -71,6 +64,8 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
   notes?: Record<number, Note>;
   /** THE LIVE ARGUMENT (owner 2026-12-10, live.ts): what each player said, above the one who said it, until their next turn */
   live?: Record<number, Said[]>;
+  /** who they might be (live.ts whoTheyMightBe): their own claim, then what others say about them */
+  below?: Record<number, Below>;
   /** they whispered just now (everyone sees THAT, never what) */
   whispering?: number[];
   /** what they said that you haven't opened (whisper = at least one was whispered to you) */
@@ -81,7 +76,9 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
   return (
     <>
       {players.map((p) => {
-        const { x, y } = seatSpot(p.seat, you, total ?? players.length);
+        const count_ = total ?? players.length, game = Boolean(below) && !reveal;
+        const spot_ = seatSpot(p.seat, you, count_), x = spot_.x, y = spot_.y - (game && p.seat === you ? YOU_UP : 0);
+        const size = game ? seatCard(count_) : { h: 86, w: 60 };
         const turn = active.includes(p.seat) && p.alive;
         const me = p.seat === you;
         // (owner 2026-12-08) a role your Kundli (or Teer Kaman hit) showed you: their card is OPEN, face up — no tag
@@ -98,11 +95,11 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
         return (
           <div key={p.seat} className="absolute z-[2] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
             onClick={onSeat ? () => onSeat(p.seat) : undefined} role={onSeat ? "button" : undefined} aria-label={onSeat ? `${p.name}: whisper or announce` : undefined}
-            style={{ left: x, top: y, zIndex: me && saying[p.seat] ? 5 : live[p.seat]?.length ? 4 : undefined }}>
+            style={{ left: x, top: y, zIndex: me && saying[p.seat] ? 5 : live[p.seat]?.length || thinking === p.seat ? 4 : undefined }}>
             <div className="relative" style={dim}>
               {/* (owner 2026-12-06) a woven mat on the ground under every player, with its shadow — nobody floats */}
-              <span aria-hidden className="pointer-events-none absolute left-1/2 top-[50px] h-[44px] w-[84px] -translate-x-1/2 rounded-[10px]"
-                style={{ background: "repeating-linear-gradient(90deg, #7a4a22 0 5px, #93602e 5px 10px)", boxShadow: "inset 0 0 0 2px #5a3414, 0 8px 14px rgba(0,0,0,.6)", opacity: 0.92 }} />
+              <span aria-hidden className="pointer-events-none absolute left-1/2 h-[44px] -translate-x-1/2 rounded-[10px]"
+                style={{ top: size.h - 36, width: size.w + 24, background: "repeating-linear-gradient(90deg, #7a4a22 0 5px, #93602e 5px 10px)", boxShadow: "inset 0 0 0 2px #5a3414, 0 8px 14px rgba(0,0,0,.6)", opacity: 0.92 }} />
               {turn && clock && (
                 <span className="absolute -right-[18px] top-[30px] z-[3] grid size-[30px] place-items-center rounded-full bg-[#021230] text-[12px] font-bold text-[#f7bb1f] shadow-[0_2px_6px_rgba(0,0,0,.6)]" aria-label={`${Math.ceil(clock.left)} seconds left`}>
                   <svg className="absolute inset-0" viewBox="0 0 30 30" aria-hidden>
@@ -114,7 +111,7 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                 </span>
               )}
               <img src={face ?? ROLE_BACK} alt={me && myRole ? `You are ${myRole}` : ""} draggable={false}
-                className="relative h-[86px] w-[60px] rounded-[6px] object-cover" style={{ boxShadow: `${ring}, 0 8px 16px rgba(0,0,0,.6)` }} />
+                className="relative rounded-[6px] object-cover" style={{ height: size.h, width: size.w, boxShadow: `${ring}, 0 8px 16px rgba(0,0,0,.6)` }} />
               {muted.includes(p.seat) && (
                 <span className="absolute -bottom-1 -left-[9px] grid size-[22px] place-items-center rounded-full bg-[#021230] text-[#ffe7a6] shadow-[0_0_0_1.5px_rgba(247,187,31,.6)]" aria-label={`${p.name} is muted for you`}>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6" /></svg>
@@ -176,7 +173,7 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                 </div>
               );
             })()}
-            <div className="relative -mt-1.5" style={{ ...dim, transform: `translateX(${nameShift(x, p.name)}px)` }}>
+            <div className="relative -mt-1.5" style={{ ...dim, ...(dark && p.alive && below?.[p.seat] ? { opacity: 0.8 } : {}) /* words below a name nobody can read map nobody */, transform: `translateX(${nameShift(x, p.name)}px)` }}>
               <div className={`max-w-[112px] truncate whitespace-nowrap rounded-full bg-[#021230f0] py-[3px] font-semibold ${p.name.length > 9 ? "px-2 text-[11.5px]" : "px-3 text-[12.5px]"}`}
                 style={{ color: me ? "#f7bb1f" : turn ? "#ffe7a6" : "#fff", boxShadow: `inset 0 0 0 ${me || turn ? 1.5 : 1}px rgba(247,187,31,${me || turn ? 1 : 0.55})` }}>
                 {me && p.name.length < 8 ? `${p.name} · you` : p.name}
@@ -188,16 +185,24 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                   className="absolute -left-[13px] top-1/2 h-[28px] w-auto -translate-y-1/2 drop-shadow-[0_2px_3px_rgba(0,0,0,.7)]" draggable={false} />
               )}
             </div>
-            {/* (owner 2026-12-10 "these tags are coming over the centre box") a side seat beside the box keeps its chip + tags
-                in the strip between the box and the screen edge; wraps instead of crossing the box */}
-            <div className="flex flex-col items-center" style={side(x, y)}>
-            {doing[p.seat] && !me && (
-              // (owner 2026-12-10) the last move in full words, never cut off, no box: gold = a card, grey = passed
-              <p key={doing[p.seat].text} className="tt-pop mt-[2px] w-max text-balance text-center text-[12px] [overflow-wrap:anywhere] font-semibold leading-[14px] [text-shadow:0_1px_3px_#000,0_0_6px_#000]"
-                style={{ maxWidth: (total ?? players.length) > 8 ? 84 : 108, color: doing[p.seat].passed ? "#c9cfdf" : "#f7bb1f", opacity: p.alive ? 1 : 0.7 }}>{doing[p.seat].text}</p>
-            )}
-            </div>
-
+            {/* (owner 2026-12-10) BELOW THE SEAT, hanging free so the seat never moves: the last move in full words (gold = a card,
+                grey = passed), then who they might be: plain words, all alike, always with whose word it is. Never a tick, a box
+                or a role's colour. A line with no room left wraps into a hidden second column: whole lines only, the first first */}
+            {game && (() => {
+              const b = p.alive ? below![p.seat] : undefined, at = belowSpot(p.seat, you, count_), many = count_ > 8;
+              const lines = b ? [...(b.own ? [`“${b.own}”`] : []), ...b.others.slice(0, many ? 1 : 2)] : [];
+              const move = !me && doing[p.seat] && (!lines.length || at.h >= (many ? 46 : 40)) ? doing[p.seat] : null;
+              if (!move && !lines.length) return null;
+              const shade = "[text-shadow:0_1px_3px_#000,0_0_6px_#000] [overflow-wrap:anywhere] tt-pop w-full shrink-0 text-balance text-center";
+              return (
+                <div className="relative h-0 w-0">
+                  <div className="absolute top-0 flex flex-col flex-wrap content-start overflow-hidden" data-room={p.seat} style={{ width: at.w, height: at.h, left: at.cx - x - at.w / 2 }}>
+                    {move && <p key={move.text} className={`${shade} pt-[2px] font-semibold ${many ? "text-[10.5px] leading-[12px]" : "text-[12px] leading-[14px]"}`} style={{ color: move.passed ? "#c9cfdf" : "#f7bb1f", opacity: p.alive ? 1 : 0.7 }}>{move.text}</p>}
+                    {lines.map((line) => <p key={line} data-below={p.seat} className={`${shade} pt-px font-medium text-[#fff7e0] ${many ? "text-[10px] leading-[11px]" : "text-[11.5px] leading-[12.5px]"}`}>{line}</p>)}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         );
       })}

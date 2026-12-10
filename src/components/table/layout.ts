@@ -45,3 +45,36 @@ export function chatFrame(n: number) {
   }
   return best;
 }
+
+/** IN THE GAME every seat keeps its place and the text hangs below it (owner 2026-12-10: the last move, then who they might
+ *  be). Full tables get smaller cards so the words have room: a closed card says nothing, the words do. */
+export const seatCard = (n: number) => (n <= 7 ? { h: 86, w: 60 } : n === 8 ? { h: 72, w: 50 } : { h: 60, w: 42 });
+/** your own seat sits a little higher: the table's words about you fit above the garland */
+export const YOU_UP = 22;
+/** the room for text below a seat: its middle, width and height, clear of the next seat, the centre box and the garland */
+export function belowSpot(seat: number, you: number, n: number): { cx: number; w: number; h: number } {
+  const card = seatCard(n), half = (card.h + 18) / 2; // card + name tag
+  const at = (s: number) => { const p = seatSpot(s, you, n); return s === you ? { x: p.x, y: p.y - YOU_UP } : p; };
+  const { x, y } = at(seat), top = y + half;
+  if (seat === you) { // between the texts of the two players beside you
+    const b = belowSpot((you + 1) % n, you, n);
+    return { cx: x, w: Math.min(240, 2 * (Math.abs(x - b.cx) - b.w / 2 - 4)), h: HAND_TOP - 4 - top };
+  }
+  let w = n > 8 ? 80 : x < 110 || x > W - 110 ? 102 : 130;
+  let cx = Math.max(3 + w / 2, Math.min(W - 3 - w / 2, x));
+  const L = W / 2 - PLAY_BOX.w / 2 - 4, boxEnd = PLAY_BOX.top + PLAY_BOX.h;
+  let end = HAND_TOP - 4;
+  const overBox = (c: number) => c + w / 2 > L && c - w / 2 < W - L;
+  if (top < boxEnd && overBox(cx)) {
+    if (top + 60 < PLAY_BOX.top) end = PLAY_BOX.top - 6; // above the box
+    else { w = Math.min(w, L - 3); cx = x < W / 2 ? Math.min(cx, L - w / 2) : Math.max(cx, W - L + w / 2); } // in the strip beside it
+  }
+  for (let s = 0; s < n; s++) {
+    const o = at(s);
+    if (s === seat || o.y <= y + 1) continue;
+    const dx = Math.abs(o.x - cx);
+    if (dx < w / 2 + card.w / 2 + 2) end = Math.min(end, o.y - half - 4);
+    else if (dx < w / 2 + 40) end = Math.min(end, o.y + half - 26); // beside the card, above the name tag
+  }
+  return { cx, w, h: Math.max(0, end - top) };
+}
