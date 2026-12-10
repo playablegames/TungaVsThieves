@@ -1,7 +1,7 @@
 // THE CENTRE PANEL (owner 2026-11-19): whose turn it is, and what just happened — announcements and results only.
 // Never the draw deck or the pile.
 import type { TableView } from "@/server/game";
-import { BOX_TOP, HAND_TOP, W } from "./layout";
+import { BOX_TOP, HAND_TOP, PLAY_BOX, W } from "./layout";
 import { Fit } from "./Fit";
 import { CARD } from "@/lib/cards";
 import type { Card } from "@/rules/game";
@@ -20,11 +20,11 @@ export function Said({ e, names }: { e: Ev; names: string[] }) {
   if (e.type === "teer_kaman" && typeof d.seat === "number" && typeof d.target === "number") {
     const who = names[d.seat], on = names[d.target];
     return (
-      <span className="flex flex-col items-center leading-[18px]">
+      <span className="flex flex-col items-center leading-[22px]">
         <span>{who} {gold("TEER KAMAN")} on {on}</span>
         {/* (owner 2026-12-10) the role(s) named, big; then only HIT or MISS. With 2 named, which one stays with the shooter */}
-        <span className="text-[14px] font-bold tracking-[.4px] text-[#ffe7a6]">{(d.roles ?? []).map((x, i) => <span key={x}>{i > 0 && <span className="text-[12px] font-semibold text-white/70"> or </span>}{x.toUpperCase()}</span>)}</span>
-        <span className="text-[12.5px] text-white/85"><b style={{ color: d.hit ? "#7ee0a1" : "#ff8a7a" }}>{d.hit ? "HIT" : "MISS"}</b> · {d.hit ? on : who} is out</span>
+        <span className="text-[17px] font-bold tracking-[.4px] text-[#ffe7a6]">{(d.roles ?? []).map((x, i) => <span key={x}>{i > 0 && <span className="text-[14px] font-semibold text-white/70"> or </span>}{x.toUpperCase()}</span>)}</span>
+        <span className="text-[14.5px] text-white/85"><b style={{ color: d.hit ? "#7ee0a1" : "#ff8a7a" }}>{d.hit ? "HIT" : "MISS"}</b> · {d.hit ? on : who} is out</span>
       </span>
     );
   }
@@ -32,9 +32,9 @@ export function Said({ e, names }: { e: Ev; names: string[] }) {
   if (e.type === "dal_badal" && typeof d.seat === "number") {
     const with_ = (d.targets ?? []).map((x) => names[x]);
     return (
-      <span className="flex flex-col items-center leading-[18px]">
+      <span className="flex flex-col items-center leading-[22px]">
         <span>{gold("DAL BADAL")} · {names[d.seat]} is <b className="text-[#ff8a7a]">{(d.role ?? "").toUpperCase()}</b></span>
-        <span className="text-[12.5px] text-white/85">roles shuffled with {with_.length > 1 ? `${with_.slice(0, -1).join(", ")} and ${with_.at(-1)}` : with_[0]}</span>
+        <span className="text-[14.5px] text-white/85">roles shuffled with {with_.length > 1 ? `${with_.slice(0, -1).join(", ")} and ${with_.at(-1)}` : with_[0]}</span>
       </span>
     );
   }
@@ -125,8 +125,8 @@ function WordsLine({ w }: { w: Words }) {
     : w.kind === "whisper" ? { background: "#2d1f4a", color: "#f2ecff", boxShadow: "inset 0 0 0 1.5px #cbb8ff" }
     : { background: "rgba(2,18,48,.92)", color: "#ffe7a6cc", boxShadow: "inset 0 0 0 1px rgba(247,187,31,.45)" };
   return (
-    <div className="pointer-events-none absolute z-[3] flex w-[260px] -translate-x-1/2 justify-center" style={{ left: W / 2, bottom: HAND_TOP - BOX_TOP + 8 }}>
-      <p key={w.key} className="tt-pop relative max-w-full rounded-2xl [overflow-wrap:anywhere] px-3 py-1.5 text-center text-[14.5px] font-semibold leading-snug shadow-[0_8px_18px_rgba(0,0,0,.6)]" style={style}>
+    <div className="pointer-events-none absolute z-[3] flex w-[176px] -translate-x-1/2 justify-center" style={{ left: W / 2, bottom: HAND_TOP - PLAY_BOX.top + 8 }}>
+      <p key={w.key} className="tt-pop relative max-w-full rounded-2xl [overflow-wrap:anywhere] px-3 py-1.5 text-center text-[13px] font-semibold leading-[17px] shadow-[0_8px_18px_rgba(0,0,0,.6)]" style={style}>
         {w.kind === "seen" ? <span className="line-clamp-3 italic">{w.text}</span>
           : <span className="line-clamp-3"><b className={w.kind === "say" ? "text-[#8a4a08]" : "text-[#cbb8ff]"}>{w.who}{w.kind === "whisper" ? " whispers to you" : ""}:</b> {w.text}</span>}
         <span className="absolute -bottom-[5px] left-[calc(50%-5px)] size-[10px] rotate-45" style={{ background: style.background }} />
@@ -147,31 +147,31 @@ export function Centre({ view, onRoles, now = null, words = null, askSide = fals
   return (
     <>
     {words && <WordsLine w={words} />}
-    {/* (owner 2026-12-08) below the altar's hollows: the altar and its empty hollows stay in sight above it */}
-    <div className="absolute z-[2] flex h-[152px] w-[204px] flex-col rounded-[14px] px-3 pb-2.5 pt-[9px] text-center shadow-[inset_0_0_0_1px_rgba(247,187,31,.55),0_10px_24px_rgba(0,0,0,.55)]"
-      style={{ left: W / 2, top: BOX_TOP, transform: "translateX(-50%)", background: "linear-gradient(rgba(12,44,107,.94), rgba(2,18,48,.96))" }} role="status" aria-live="polite"
+    {/* (owner 2026-12-10) over the altar, framed by its ring */}
+    <div className="absolute z-[2] flex flex-col rounded-[18px] px-3.5 pb-3 pt-3 text-center shadow-[inset_0_0_0_1px_rgba(247,187,31,.55),0_10px_24px_rgba(0,0,0,.55)]"
+      style={{ left: W / 2, top: PLAY_BOX.top, width: PLAY_BOX.w, height: PLAY_BOX.h, transform: "translateX(-50%)", background: "linear-gradient(rgba(12,44,107,.94), rgba(2,18,48,.96))" }} role="status" aria-live="polite"
       onClick={onRoles}>
       <span className="absolute -top-[5px] left-1/2 size-2.5 -translate-x-1/2 rotate-45 bg-[#f7bb1f]" aria-hidden />
       <span className="absolute -bottom-[5px] left-1/2 size-2.5 -translate-x-1/2 rotate-45 bg-[#f7bb1f]" aria-hidden />
       {/* the round lives here (owner 2026-11-23); tap = roles */}
       {/* (owner 2026-12-07) ROLES lives here, in the middle */}
-      <p className="flex items-center justify-between font-[family-name:var(--font-cinzel)] text-[11px] font-bold tracking-[1.2px] text-[#f7bb1f]">
+      <p className="flex items-center justify-between font-[family-name:var(--font-cinzel)] text-[12px] font-bold tracking-[1.2px] text-[#f7bb1f]">
         <span>ROUND {view.round}/{view.rounds}</span>
         <span className="rounded-full px-2 py-[1px] text-[10.5px] tracking-[1px] text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.7)]" aria-label="Roles in play">ROLES</span>
       </p>
       {/* what just happened: takes the room that is left and always fits it (Fit.tsx), so the box keeps its size */}
-      <div key={last?.n ?? -1} className="tt-pop mt-1 flex min-h-0 flex-1 text-[14px] font-semibold leading-[19px] text-white">
+      <div key={last?.n ?? -1} className="tt-pop mt-1 flex min-h-0 flex-1 text-[17px] font-semibold leading-[23px] text-white">
         <Fit id={`${last?.n ?? -1}|${n.hint ?? ""}`} className="flex-1">{last ? <Said e={last} names={names} /> : <span className="text-white/60">The game begins</span>}</Fit>
       </div>
       <div className="my-1 flex shrink-0 items-center gap-1.5" aria-hidden>
         <span className="h-px flex-1 bg-[#f7bb1f66]" /><span className="size-1.5 rotate-45 bg-[#f7bb1f]" /><span className="h-px flex-1 bg-[#f7bb1f66]" />
       </div>
       {/* who we wait on now: the biggest thing in the box */}
-      <div key={n.big} className="tt-pop shrink-0 font-[family-name:var(--font-cinzel)] text-[17px] font-bold leading-[22px] tracking-[1px] text-[#f7bb1f]"
+      <div key={n.big} className="tt-pop shrink-0 font-[family-name:var(--font-cinzel)] text-[21px] font-bold leading-[26px] tracking-[1px] text-[#f7bb1f]"
         style={n.mine ? { textShadow: "0 0 10px rgba(247,187,31,.75), 0 0 2px rgba(247,187,31,.9)" } : undefined}>
-        <Fit id={n.big} line className="h-[26px]">{n.big}</Fit>
+        <Fit id={n.big} line className="h-[32px]">{n.big}</Fit>
       </div>
-      {n.hint && <div className="shrink-0 text-[11px] leading-[14px] text-[#ffe7a6cc]"><Fit id={n.hint} line className="h-[15px]">{n.hint}</Fit></div>}
+      {n.hint && <div className="shrink-0 text-[13px] leading-[17px] text-[#ffe7a6cc]"><Fit id={n.hint} line className="h-[18px]">{n.hint}</Fit></div>}
     </div>
     </>
   );

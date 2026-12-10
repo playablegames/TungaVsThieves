@@ -92,8 +92,8 @@ export function talkyOf(name: string): number { return 0.45 + (hashStr(name) % 1
 // V live vote · P pressure · C passing on purpose · A asking for cards (owner 2026-11-21/22)
 // L last pile safe · F final vote weighs Stones
 // H hold the Stone (no pair play that would pass it on) · Q read the quiet-pass tell · X villagers hunt a quiet suspect
-// W follow the Stones as cards move (owner 2026-11-24)
-const EXP = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.BRAIN_EXP ?? "KSTVPCALFHQXW";
+// W follow the Stones as cards move (owner 2026-11-24) · D after a Dal Badal: old talk forgotten, new roles argued (2026-12-10)
+const EXP = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.BRAIN_EXP ?? "KSTVPCALFHQXWD";
 const ENV = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 const TRY = ENV.BRAIN_TRY ?? "";
 const M = { honest: 0.9, hunch: 1.6, ballot: 1.4, aim: 0.7, liar: 0.6, steal: 1.5 };
@@ -182,6 +182,9 @@ export class Brain {
   said: Record<number, number> = {}; named: Record<number, number> = {}; accusedBy: Record<number, Set<number>> = {};
   liars = new Set<number>(); wp: Record<string, number> = {}; hunter: Record<number, number> = {}; vouched: Record<number, number> = {};
   firstHunch: number | null = null; myClaim: string | null = null; lastOut: number | null = null; outAt = -1; gone = new Set<number>();
+  /** AFTER A DAL BADAL (owner 2026-12-10 "everyone had to logically reveal their new roles to win"): the last one — its event,
+   *  the 4 seats it shuffled, my side before it, and whether someone has asked for my role since */
+  db: { at: number; seats: number[]; was: Side; asked: boolean } | null = null;
   private salt: number;
 
   constructor(public seat: number, public skill: Skill, public talky: number, s: State) {
@@ -449,6 +452,12 @@ export class Brain {
         case "dal_badal": {
           // the thief showed its role card, then 4 role cards were shuffled: spread every placement over every deal
           const seats = [actor!, ...(d.targets as number[])];
+          if (EXP.includes("D")) {
+            this.db = { at: e.n, seats, was: this.known[this.seat] ? sideOf(this.known[this.seat]) : this.side(s), asked: false };
+            this.forget(seats);
+            // my own old card too: the "role" line that follows tells me the new one (both as facts = no placement left)
+            if (seats.includes(this.seat)) delete this.known[this.seat];
+          }
           this.setFact(actor!, "T");
           for (const x of seats) { if (x !== this.seat) delete this.known[x]; delete this.told[x]; }
           const perms = permutations(seats.length);
@@ -548,6 +557,64 @@ export class Brain {
     if (aimed) this.react.push(...this.out.splice(from));
   }
 
+  /** the role cards of these seats moved: what was said about them, or by them about themselves, is about a card they no
+   *  longer hold. Stones are cards in hand, not roles: those stay. */
+  private forget(seats: number[]) {
+    for (const x of seats) {
+      delete this.claims[x]; this.liars.delete(x); delete this.pointed[x]; delete this.vouched[x]; this.hunched.delete(x);
+      for (const set of Object.values(this.accusedBy)) set.delete(x);
+      this.iAccused.delete(x); this.answered.delete(x);
+      for (const k of [`callout:${x}`, `cover:${x}`, `asked:role:${x}`]) this.played.delete(k);
+      if (this.firstHunch === x) this.firstHunch = null;
+    }
+    if (seats.includes(this.seat)) {
+      this.myClaim = null; this.accusedMe = {}; this.owed.clear(); this.askedMe = [];
+      this.played.delete("claim"); delete this.answeredAt.role;
+    }
+  }
+
+  /** does the game look lost for the VILLAGE, from what this seat can know: the last round, a likely villager already out,
+   *  or a Stone that is probably with a thief */
+  villageLosing(s: State): boolean {
+    if (s.round >= s.rounds) return true;
+    const p = this.p(s), prior = this.K / Math.max(1, this.n);
+    if ([...this.gone].some((x) => (this.known[x] ? sideOf(this.known[x]) === "V" : p[x] < prior))) return true;
+    return living(s).reduce((a, q) => a + (this.stone[q.seat] ?? 0) * p[q.seat], 0) > 0.5;
+  }
+
+  /** THE ARGUMENT AFTER A DAL BADAL: the next line I owe the table, any time (the shuffle was aimed at me: canReact).
+   *  Worked out from the log each time, so a line that lost its turn to another voice is said at the next move, once.
+   *   · turned from thief to villager: name the partner I know
+   *   · villager: my new role, when the village is losing, or I'm asked, accused, or someone claims my role; then name them
+   *   · thief: a village role, when asked or accused, or once others have claimed (the silent one stands out)
+   *  Weaker bots miss some of it (one fixed coin per shuffle). */
+  afterShuffle(s: State): Talk | null {
+    const db = this.db, me = this.me(s);
+    if (!db || !me.alive || !db.seats.includes(this.seat)) return null;
+    const mine = this.side(s), since = db.at + 1;
+    const will = (key: string, x: number) => this.roll(`${key}:${db.at}`) < x;
+    const nerve = this.skill.name === "sharp" ? 0.95 : this.skill.name === "average" ? 0.8 : 0.6;
+    if (mine === "V" && db.was === "T" && will("turncoat", nerve)) {
+      for (const [k, role] of Object.entries(this.known)) {
+        const x = Number(k);
+        if (x === this.seat || sideOf(role) !== "T" || !s.players[x]?.alive) continue;
+        if (!this.saidSince(s, since, (t) => t.t === "saw_role" && t.target === x)) return { t: "saw_role", target: x, role };
+      }
+    }
+    const pressed = db.asked || Object.keys(this.accusedMe).length > 0;
+    const claimed = this.saidSince(s, since, (t) => t.t === "claim");
+    if (mine === "T") {
+      const others = db.seats.filter((x) => x !== this.seat && this.claims[x] !== undefined);
+      if (claimed || !(pressed || others.length) || !will("dbLie", this.skill.lies)) return null;
+      const taken = others.map((x) => this.claims[x]).find((role) => sideOf(role) === "V");
+      return { t: "claim", role: taken && will("dbDup", this.rate("dupClaim")) ? taken : this.fakeRole(s) };
+    }
+    const clash = living(s).map((q) => q.seat).filter((x) => x !== this.seat && this.claims[x] === me.role);
+    if (!claimed) return (clash.length || pressed || this.villageLosing(s)) && will("dbTruth", nerve) ? { t: "claim", role: me.role } : null;
+    const x = clash.find((y) => !this.saidSince(s, since, (t) => t.t === "accuse" && t.target === y));
+    return x !== undefined && this.saidSince(s, since, (t) => t.t === "claim" && t.role === me.role) ? { t: "accuse", target: x } : null;
+  }
+
   private hear(s: State, from: number, k: Talk, target: number | undefined, n: number, r: R) {
     const lieCaught = () => { this.liars.add(from); this.weigh("small", (h) => (this.isT(h, from) ? 1 : 0.15)); };
     const catches = this.roll(`lie:${n}`) < this.rate("lieCatch"); // [72] a provable lie is caught only so often
@@ -573,6 +640,9 @@ export class Brain {
         // [34] truth bias: a beginner half-believes a role claim (a little less suspicion of the claimer)
         const tb = this.rate("truth") - 0.3;
         if (tb > 0 && !this.liars.has(from) && from !== this.seat) this.weigh("small", (h) => (this.isT(h, from) ? 1 : 1 + tb));
+        // after a Dal Badal one of the 4 holds a thief card: a claim nobody disputes clears its speaker a little
+        if (this.db?.seats.includes(from) && this.claims[from] === undefined && !this.liars.has(from) && !Object.values(this.claims).includes(k.role) && sideOf(k.role) === "V")
+          this.weigh("small", (h) => (this.isT(h, from) ? 1 : 1 + 0.3 * this.rate("evidence")));
         this.claims[from] = k.role;
         break;
       }
@@ -641,7 +711,8 @@ export class Brain {
         else if (!caught) { delete this.claimed[target]; delete this.took[target]; }
         break;
       }
-      case "ask": if (k.target === this.seat && s.players[this.seat].alive) this.askedMe.push({ from, what: k.what, priv: this.hearingPrivate, n }); break;
+      case "ask": if (k.target === this.seat && k.what === "role" && this.db) this.db.asked = true;
+        if (k.target === this.seat && s.players[this.seat].alive) this.askedMe.push({ from, what: k.what, priv: this.hearingPrivate, n }); break;
       case "retract": {
         // (2026-12-03) a tag taken back: their pointing at that player no longer counts (what was already weighed stays —
         // people don't unhear things either); a Stone word taken back: less sure that player holds one
@@ -875,15 +946,17 @@ export class Brain {
     }
     // 3. ASK someone, once a round when the pressure is on: a villager asks its top suspect (a lie can be caught);
     //    a thief asks the likeliest villager (a true answer is a Teer Kaman name)
-    if (urge > 0.3 && !this.played.has(`askq:${s.round}`) && next(r) < 0.3 + 0.6 * urge) {
-      const live = living(s).map((q) => q.seat).filter((x) => x !== this.seat && !this.known[x]);
+    // after a Dal Badal a villager asks one of the 4 who hasn't said a role yet, out loud: the thief card is with one of them
+    const hunt = this.db && mine === "V" && this.villageLosing(s) ? this.db.seats.filter((x) => x !== this.seat && s.players[x]?.alive && !this.known[x] && this.claims[x] === undefined && !this.played.has(`asked:role:${x}`)) : [];
+    if (urge > 0.3 && !this.played.has(`askq:${s.round}`) && next(r) < 0.3 + 0.6 * Math.max(urge, hunt.length ? 0.8 : 0)) {
+      const live = hunt.length ? hunt : living(s).map((q) => q.seat).filter((x) => x !== this.seat && !this.known[x]);
       if (live.length) {
         const x = mine === "V" ? argmax(live, (y) => p[y]) : argmax(live, (y) => 1 - p[y]);
         const what: "role" | "stone" = this.claims[x] === undefined ? "role" : "stone";
         if (!this.played.has(`asked:${what}:${x}`)) {
           this.played.add(`askq:${s.round}`); this.played.add(`asked:${what}:${x}`);
           const q: Talk = { t: "ask", target: x, what };
-          if (press < 0.7) this.tells.push({ to: x, talk: q }); else this.out.push(q);
+          if (press < 0.7 && !hunt.length) this.tells.push({ to: x, talk: q }); else this.out.push(q);
         }
       }
     }
@@ -1352,6 +1425,8 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
       // announcing, whispering only on its own turn — exactly as the server
       const reacts = b.react.splice(0);
       if (canReact(s, b.seat)) {
+        const owes = b.afterShuffle(s);
+        if (owes) said.push({ seat: b.seat, talk: owes, prio: 7 });
         for (const t of b.defend(s)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) + 3 });
         for (const t of reacts.filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) + 2 });
       }
@@ -1456,11 +1531,13 @@ export function worthSaying(s: State, seat: number, t: Talk): boolean {
   const same = (k: Talk) => JSON.stringify(k) === JSON.stringify(t);
   let roundAt = 0;
   for (let i = s.events.length - 1; i >= 0; i--) if (s.events[i].type === "round") { roundAt = s.events[i].n; break; }
-  let thisRound = false;
+  let thisRound = false, moved = -1;
+  // a new role card: "I am Baba" may be said again (it is about another card now)
+  if (EXP.includes("D")) for (const e of s.events) if (e.type === "dal_badal") { const d = e.data as { seat: number; targets: number[] }; if ([d.seat, ...d.targets].includes("target" in t ? t.target : seat)) moved = e.n; }
   for (const e of s.events) {
     const d = e.data as { seat?: number; talk?: Talk } | undefined;
     if (e.type !== "say" || d?.seat !== seat || !d.talk) continue;
-    if (same(d.talk)) return false;
+    if (e.n > moved && same(d.talk)) return false;
     if (e.n > roundAt) thisRound = true;
   }
   return !thisRound || desperate(s, seat) || talkPriority(s, seat, t) >= 4;

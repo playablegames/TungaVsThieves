@@ -1,7 +1,7 @@
 "use client";
 // The Welcome film (video/Welcome.tsx) is fetched while the group waits in the lobby, so it starts at once when the game
 // does. Not fetched early on Data Saver / slow data: there it streams, and the intro goes on without it if it can't start.
-const URL_ = "/video/welcome-v4.mp4";
+const URL_ = "/video/welcome-v5.mp4";
 let ready: string | null = null, loading = false;
 
 export async function preloadWelcome() {

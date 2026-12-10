@@ -75,6 +75,8 @@ export class BotTable {
       // aimed at it. Accusing, announcing, whispering: only on its own turn
       const reacts = b.react.splice(0);
       if (canReact(s, bot.seat)) {
+        const owes = b.afterShuffle(s); // (owner 2026-12-10) the argument after a Dal Badal goes first
+        if (owes) said.push({ seat: bot.seat, talk: owes, prio: 7 });
         for (const t of b.defend(s)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) + 3 }); // answer an accusation first
         for (const t of reacts.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) + 2 });
       }
@@ -185,6 +187,8 @@ function remember(b: Brain, s: State) {
   b.hunched.clear(); b.answered.clear(); b.resurfaced = -1; b.hunchRound = 0;
   let round = 1, moment = -1;
   for (const e of s.events) {
+    // (owner 2026-12-10) a Dal Badal: hunches about the shuffled players were about their old cards
+    if (e.type === "dal_badal") { const d = e.data as { seat: number; targets: number[] }; for (const x of [d.seat, ...d.targets]) { b.hunched.delete(x); b.answered.delete(x); } }
     if (e.type === "round") round = (e.data as { round: number }).round;
     if (e.type === "vote" || (e.type === "play" && (e.data as { card?: string })?.card === "TEER_KAMAN")) moment = e.n;
     if (e.type !== "say" || (e.data as { seat?: number })?.seat !== b.seat) continue;

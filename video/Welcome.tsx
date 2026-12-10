@@ -1,6 +1,7 @@
 // WELCOME TO TUNGA VILLAGE (owner 2026-12-10, the owner's own script). Plays once at the start of a game, before the
-// "who wins" screen and the roles. 11.8 s (owner: "make the entire film quicker"), four shots, words always BELOW the picture:
-//   1 the village under the moon   2 the villagers   3 the two Stones   4 the thieves, one slow climb → "Let the game begin" → black
+// "who wins" screen and the roles. 9.6 s, the owner's 4 lines, words always BELOW the picture:
+//   1 Welcome to Tunga Village   2 which contains 2 precious Stones   then ONE unbroken pan over the cover painting:
+//   3 down the villagers "We will protect our Stones with our lives" → across the Stones → 4 up the thieves → black
 // Sounds are played by the phone on cue: src/lib/filmCues.ts "welcome". Length: src/components/table/spot.ts FILM_MS.
 import type { ReactNode } from "react";
 import { AbsoluteFill, Easing, Img, interpolate, random, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
@@ -10,9 +11,8 @@ import coverSrc from "./assets/cover-night.webp";
 
 const VILLAGE = villageSrc as unknown as string, COVER = coverSrc as unknown as string;
 const NIGHT = "#020a1e";
-const ease = Easing.bezier(0.45, 0, 0.3, 1);
 /** shot starts, in frames */
-export const CUT = { village: 0, people: 66, stones: 162, thieves: 228, end: 354 };
+export const CUT = { village: 0, stones: 58, pan: 132, end: 288 };
 const FADE = 8;
 
 /** a shot fades in over the one before it */
@@ -61,20 +61,6 @@ function Village() {
   );
 }
 
-function People() {
-  const f = useCurrentFrame();
-  // the villagers' side of the cover, from Baba's turban down to the Stones they guard
-  const t = interpolate(f, [0, 98], [0, 1], { ...clamp, easing: ease });
-  return (
-    <>
-      <Camera src={COVER} w={1064} h={1478} cx={interpolate(t, [0, 1], [250, 330])} cy={interpolate(t, [0, 1], [440, 900])} zoom={interpolate(t, [0, 1], [1.5, 1.32])} at={500} />
-      <Floor from={800} full={1010} />
-      <Line at={6} y={1040} size={46}>Though our village<br />is small,</Line>
-      <Line at={28} y={1170} size={46} color={GOLD}>we have 2 Stones more precious than our lives</Line>
-    </>
-  );
-}
-
 function Stone({ at, y, art, name, glow, color }: { at: number; y: number; art: string; name: string; glow: string; color: string }) {
   const f = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -94,28 +80,30 @@ function Stone({ at, y, art, name, glow, color }: { at: number; y: number; art: 
 const Stones = () => (
   <>
     <AbsoluteFill style={{ background: "linear-gradient(#0a1c48, #020a1e 70%)" }} />
-    <Stone at={3} y={350} art="stone_tunga" name="TUNGA STONE" glow="255,170,40" color={GOLD} />
-    <Line at={18} y={668} size={36} spacing={6}>AND</Line>
-    <Stone at={22} y={960} art="stone_bhadra" name="BHADRA STONE" glow="50,120,255" color="#8fc0ff" />
+    <Line at={2} y={84} size={44}>Which contains<br /><span style={{ color: GOLD }}>2 precious Stones</span></Line>
+    <Stone at={12} y={460} art="stone_tunga" name="TUNGA STONE" glow="255,170,40" color={GOLD} />
+    <Line at={24} y={772} size={34} spacing={6}>AND</Line>
+    <Stone at={28} y={1040} art="stone_bhadra" name="BHADRA STONE" glow="50,120,255" color="#8fc0ff" />
   </>
 );
 
-function Thieves() {
-  const f = useCurrentFrame();
-  // (owner 2026-12-10 "slow down… bottom to top") ONE slow climb up the thieves' side of the cover, from Gunda's folded
-  // arms to Lootera grinning on the wall; one line at a time
-  const t = interpolate(f, [0, 104], [0, 1], { ...clamp, easing: Easing.bezier(0.35, 0.1, 0.45, 1) });
-  const lit = interpolate(f, [2, 18], [0.12, 1.15], clamp);
+/** (owner 2026-12-10 "the end shots will be just one continuous pan") one camera, no cut: from Baba down the villagers,
+ *  across the two Stones they guard, and up the thieves to Chor on the wall. The light turns red as the thieves come in. */
+function Pan() {
+  const f = useCurrentFrame(), LAST = CUT.end - CUT.pan;
+  const u = interpolate(f, [0, LAST - 6], [0, 1], { ...clamp, easing: Easing.bezier(0.3, 0.12, 0.6, 0.92) });
+  const x = interpolate(u, [0.24, 0.68], [238, 832], { ...clamp, easing: Easing.inOut(Easing.sin) });
+  const y = 400 + 560 * Math.sin(Math.PI * u);
+  const red = interpolate(u, [0.5, 0.72], [0, 1], clamp);
   return (
     <>
-      <Camera src={COVER} w={1064} h={1478} cx={interpolate(t, [0, 1], [868, 862])} cy={interpolate(t, [0, 1], [1080, 390])} zoom={1.86} at={520}
-        filter={`brightness(${lit}) saturate(${0.5 + lit * 0.5})`} />
-      <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 36%, rgba(190,20,20,.10), rgba(60,0,8,.62) 78%)", mixBlendMode: "multiply" }} />
-      <AbsoluteFill style={{ background: `radial-gradient(circle at 50% 36%, rgba(232,50,50,${0.22 + Math.sin(f / 10) * 0.05}), transparent 60%)`, mixBlendMode: "screen" }} />
-      <Floor from={820} full={1000} />
-      <Line at={6} until={56} y={1050} size={54} color="#ff7a6b">And we thieves<br />are ready to<br />steal them</Line>
-      <Line at={63} y={1050} size={76} color={GOLD} spacing={3}>Let the<br />game begin</Line>
-      <AbsoluteFill style={{ background: "#000", opacity: interpolate(f, [115, 124], [0, 1], clamp) }} />
+      <Camera src={COVER} w={1064} h={1478} cx={x} cy={y} zoom={1.6} at={520} />
+      <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 36%, rgba(190,20,20,.10), rgba(60,0,8,.6) 78%)", mixBlendMode: "multiply", opacity: red }} />
+      <AbsoluteFill style={{ background: `radial-gradient(circle at 50% 36%, rgba(232,50,50,${0.2 + Math.sin(f / 10) * 0.05}), transparent 60%)`, mixBlendMode: "screen", opacity: red }} />
+      <Floor from={800} full={1000} />
+      <Line at={6} until={68} y={1050} size={54} color={GOLD}>We will protect<br />our Stones<br />with our lives</Line>
+      <Line at={78} y={1050} size={54} color="#ff7a6b">We, the thieves,<br />will do anything<br />to steal them</Line>
+      <AbsoluteFill style={{ background: "#000", opacity: interpolate(f, [LAST - 10, LAST - 1], [0, 1], clamp) }} />
     </>
   );
 }
@@ -127,10 +115,9 @@ export const Welcome = () => {
   };
   return (
     <AbsoluteFill style={{ background: "#000" }}>
-      {s(CUT.village, CUT.people, <Village />)}
-      {s(CUT.people, CUT.stones, <People />)}
-      {s(CUT.stones, CUT.thieves, <Stones />)}
-      {s(CUT.thieves, CUT.end, <Thieves />)}
+      {s(CUT.village, CUT.stones, <Village />)}
+      {s(CUT.stones, CUT.pan, <Stones />)}
+      {s(CUT.pan, CUT.end, <Pan />)}
     </AbsoluteFill>
   );
 };

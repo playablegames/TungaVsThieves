@@ -4,24 +4,31 @@
 /* eslint-disable @next/next/no-img-element */
 import { ROLE_BACK, roleArt } from "@/components/CardIcon";
 import { isThiefRole, type Note } from "./knowledge";
-import { BOX_TOP, W, seatSpot } from "./layout";
+import { PLAY_BOX, W, seatSpot } from "./layout";
 import type { LastMove, Said } from "./live";
 
-/** the centre box (Centre.tsx: 204 wide, ~160 tall from BOX_TOP). A seat beside it gets the strip between the box and
+/** the centre box (layout.ts PLAY_BOX). A seat beside it gets the strip between the box and
  *  the edge for its chip + tags (width + shift so the strip's middle sits under it); other seats: null */
-const BOX_HALF = 102 + 6;
+const BOX_HALF = PLAY_BOX.w / 2 + 5;
+const BOX_END = PLAY_BOX.top + PLAY_BOX.h;
 function side(x: number, y: number): React.CSSProperties | undefined {
   const top = y + 40, bottom = y + 120; // the chip + tags sit ~40-120 below the seat's middle
-  if (bottom < BOX_TOP - 4 || top > BOX_TOP + 176 || Math.abs(x - W / 2) < BOX_HALF) return undefined;
+  if (bottom < PLAY_BOX.top - 4 || top > BOX_END || Math.abs(x - W / 2) < BOX_HALF) return undefined;
   const [a, b] = x < W / 2 ? [4, W / 2 - BOX_HALF] : [W / 2 + BOX_HALF, W - 4];
   return { width: b - a, transform: `translateX(${(a + b) / 2 - x}px)` };
 }
 
 /** "thinking…" (~88 wide) slides sideways off the centre box */
 function thinkShift(x: number, y: number): number {
-  if (y - 46 < BOX_TOP || y - 76 > BOX_TOP + 156 || Math.abs(x - W / 2) < 40) return 0;
-  const edge = 104 + 44; // half the box + half the bubble
+  if (y - 46 < PLAY_BOX.top || y - 76 > BOX_END + 4 || Math.abs(x - W / 2) < 40) return 0;
+  const edge = PLAY_BOX.w / 2 + 46; // half the box + half the bubble
   return x < W / 2 ? Math.min(0, W / 2 - edge - x) : Math.max(0, W / 2 + edge - x);
+}
+
+/** a long name on a seat at the screen's edge slides in until all of it shows */
+function nameShift(x: number, name: string): number {
+  const half = Math.min(112, name.length * 7.4 + 20) / 2 + 2;
+  return Math.max(0, half - x) - Math.max(0, half - (W - x));
 }
 
 /** a seat near the screen's edge: its words keep clear of the centre box */
@@ -91,7 +98,7 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
         return (
           <div key={p.seat} className="absolute z-[2] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
             onClick={onSeat ? () => onSeat(p.seat) : undefined} role={onSeat ? "button" : undefined} aria-label={onSeat ? `${p.name}: whisper or announce` : undefined}
-            style={{ left: x, top: y, zIndex: live[p.seat]?.length ? 4 : undefined }}>
+            style={{ left: x, top: y, zIndex: me && saying[p.seat] ? 5 : live[p.seat]?.length ? 4 : undefined }}>
             <div className="relative" style={dim}>
               {/* (owner 2026-12-06) a woven mat on the ground under every player, with its shadow — nobody floats */}
               <span aria-hidden className="pointer-events-none absolute left-1/2 top-[50px] h-[44px] w-[84px] -translate-x-1/2 rounded-[10px]"
@@ -154,21 +161,22 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
               // above the speaker, always inside the screen and clear of the centre box; just said = bright, older = softer
               const count = total ?? players.length;
               // words at the height of the centre box go in the strip beside it, never over it
-              const beside = !me && y - 46 > BOX_TOP && y - 100 < BOX_TOP + 156;
-              const w = me ? 204 : sideSeat(x) || count > 8 || beside ? 110 : 190;
+              const beside = !me && y - 46 > PLAY_BOX.top && y - 100 < BOX_END + 4;
+              const w = me ? 204 : beside ? W / 2 - BOX_HALF - 3 : sideSeat(x) || count > 8 ? 110 : 190;
               // the top left seat keeps clear of the settings button
-              const cx = beside ? (x < W / 2 ? 4 + w / 2 : W - 4 - w / 2) : Math.max((!me && y < 190 && x < 130 ? 64 : 4) + w / 2, Math.min(W - 4 - w / 2, x));
+              const cx = beside ? (x < W / 2 ? 3 + w / 2 : W - 3 - w / 2) : Math.max((!me && y < 190 && x < 130 ? 64 : 4) + w / 2, Math.min(W - 4 - w / 2, x));
               return (
                 <div className="pointer-events-none absolute bottom-[calc(100%+6px)] flex justify-center" style={{ width: w, left: `calc(50% + ${cx - x}px)`, transform: "translateX(-50%)" }}>
                   <div key={live[p.seat].at(-1)!.n} className="tt-pop max-w-full rounded-[12px] bg-[#fff7e0] px-2 py-[3px] [overflow-wrap:anywhere] text-center text-[12px] font-semibold leading-[14.5px] text-[#2a1404] shadow-[0_6px_14px_rgba(0,0,0,.55)]"
-                    style={{ opacity: saying[p.seat] ? 1 : 0.9, minWidth: Math.min(w, 2 * Math.abs(cx - x) + 28) }} aria-label={`${p.name} says: ${live[p.seat].map((l) => l.text).join(". ")}`}>
+                    style={{ opacity: saying[p.seat] ? 1 : 0.9, minWidth: Math.min(w, 2 * Math.abs(cx - x) + 28),
+                      fontSize: w < 120 && live[p.seat].some((l) => l.text.split(" ").some((word) => word.length > 10)) ? 10.5 : undefined }} aria-label={`${p.name} says: ${live[p.seat].map((l) => l.text).join(". ")}`}>
                     {live[p.seat].map((l) => <p key={l.text} className={me ? "truncate" : y < 120 ? "line-clamp-2 text-balance" : "line-clamp-3 text-balance [&+p]:mt-[3px]"}>{l.text}</p>)}
                   </div>
                   <span className="absolute -bottom-[4px] size-[9px] rotate-45 bg-[#fff7e0]" style={{ left: Math.max(8, Math.min(w - 17, w / 2 + (x - cx) - 4)) }} />
                 </div>
               );
             })()}
-            <div className="relative -mt-1.5" style={dim}>
+            <div className="relative -mt-1.5" style={{ ...dim, transform: `translateX(${nameShift(x, p.name)}px)` }}>
               <div className={`max-w-[112px] truncate whitespace-nowrap rounded-full bg-[#021230f0] py-[3px] font-semibold ${p.name.length > 9 ? "px-2 text-[11.5px]" : "px-3 text-[12.5px]"}`}
                 style={{ color: me ? "#f7bb1f" : turn ? "#ffe7a6" : "#fff", boxShadow: `inset 0 0 0 ${me || turn ? 1.5 : 1}px rgba(247,187,31,${me || turn ? 1 : 0.55})` }}>
                 {me && p.name.length < 8 ? `${p.name} · you` : p.name}

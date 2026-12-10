@@ -1,6 +1,6 @@
 "use client";
 // THE START OF A GAME (owner 2026-12-10, the owner's script and order):
-//   1 the Remotion film "Welcome to Tunga Village" (video/Welcome.tsx → public/video/welcome-v4.mp4), Skip ends it
+//   1 the Remotion film "Welcome to Tunga Village" (video/Welcome.tsx → public/video/welcome-v5.mp4), Skip ends it
 //   2 the table, and over it (see-through, owner: "so you could see the table too") how each side wins
 //   3 the roles in play over the table, the same way (RolesSheet)
 // Each moves on by itself, so a phone left alone never blocks its player. A film that won't start is skipped.
@@ -43,7 +43,7 @@ function Film({ onDone }: { onDone: () => void }) {
     return () => { clearInterval(id); stop.current(); };
   }, [onDone]);
   return (
-    <div className="absolute inset-0 bg-black" role="dialog" aria-label="Welcome to Tunga Village. We have 2 Stones more precious than our lives: the Tunga Stone and the Bhadra Stone. And we thieves are ready to steal them. Let the game begin.">
+    <div className="absolute inset-0 bg-black" role="dialog" aria-label="Welcome to Tunga Village, which contains 2 precious Stones: the Tunga Stone and the Bhadra Stone. We will protect our Stones with our lives. We, the thieves, will do anything to steal them.">
       <video ref={video} src={src} muted playsInline autoPlay preload="auto" className="absolute inset-0 size-full object-cover"
         onPlaying={() => { if (!started.current) { started.current = true; stop.current = playCues("welcome", play); } }}
         onEnded={onDone} onError={onDone} />
