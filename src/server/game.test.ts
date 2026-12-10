@@ -2,7 +2,7 @@
 // stand-ins, talk, play again — and that no phone ever sees what it shouldn't.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  act, addBot, announce, chat, chatLimit, createBotGame, createRoom, getState, HttpError, joinRoom, peekRoom, reclaim, rematch,
+  act, addBot, announce, chat, chatLimit, createBotGame, createRoom, getState, HttpError, INTRO_MS, joinRoom, peekRoom, ready, reclaim, rematch,
   removeBot, renameSeat, startGame, sweep, tick, whisper,
 } from "./game";
 import { memoryStore } from "./store";
@@ -89,7 +89,16 @@ describe("the lobby", () => {
     await fails(joinRoom(code, "Late"), 409);
     expect((await joinRoom(code, "Vik")).token).toBe(vik); // a player can still take their own seat back
     // the first clock waits for the intro on every phone
-    expect(r.deadline!).toBeGreaterThanOrEqual(Date.now() + 2_000); // INTRO_MS (one beat since owner 2026-12-10)
+    expect(r.deadline!).toBeGreaterThanOrEqual(Date.now() + INTRO_MS - 2_000);
+    // one person through the start screens changes nothing; when the last one is, the wait comes off the clock
+    const people = r.lobby.filter((p) => !p.bot).map((p) => p.token);
+    for (const t of people.slice(0, -1)) await ready(code, t);
+    expect((await row(code)).deadline).toBe(r.deadline);
+    await ready(code, people.at(-1)!);
+    const after = (await row(code)).deadline!;
+    expect(r.deadline! - after).toBeGreaterThan(INTRO_MS - 2_000);
+    await ready(code, people[0]); // a second call takes nothing more off
+    expect((await row(code)).deadline).toBe(after);
   });
 
   it("the table is full at 12", async () => {

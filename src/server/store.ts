@@ -22,6 +22,8 @@ export interface GameRow {
     push?: { endpoint: string; keys: { p256dh: string; auth: string } } | null; hidden?: boolean;
     /** (designer 2026-10-14) the host muted this player's voice: mic held shut (messages stay open) */
     muted?: boolean;
+    /** (2026-12-10) through the start screens (film, who wins, roles in play) */
+    ready?: boolean;
     /** PLAY TO PAY (2026-11-29): the signed-in Google account in this seat (server-verified), if any */
     uid?: string;
     /** PLAY TO PAY anti-fraud (2026-11-29): moves this seat made itself, and timers it let run out */

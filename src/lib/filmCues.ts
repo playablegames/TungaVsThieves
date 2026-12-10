@@ -7,6 +7,9 @@ import type { Sound } from "./sfx";
 export interface Cue { at: number; sound: Sound; arg?: number | boolean }
 
 export const FILM_CUES: Record<string, Cue[]> = {
+  // Welcome (2026-12-10): the title at frame 12 · the Stones land at 165 and 184 · the thieves at 228 · Let the game begin (dhol) at 291 · black at 343
+  "welcome": [{ at: 0.4, sound: "mystic" }, { at: 2.2, sound: "whoosh", arg: true }, { at: 5.55, sound: "mystic" }, { at: 6.2, sound: "mystic" },
+    { at: 7.7, sound: "heartbeat" }, { at: 8.5, sound: "heartbeat" }, { at: 9.5, sound: "faisla" }, { at: 11.3, sound: "gong" }],
   // YourRole: lifts at frame 14, flips at 30
   "role": [{ at: 0.47, sound: "whoosh", arg: true }, { at: 1.0, sound: "flip" }],
   // the arrow sound has its own 0.36 s flight before the thud: start it so the thud lands on frame 34

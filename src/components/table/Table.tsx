@@ -16,7 +16,7 @@ import { Altar } from "./Altar";
 import { notes as knownNotes } from "./knowledge";
 import { SecretLayer } from "./SecretLayer";
 import { Moments } from "./Moments";
-import { IntroLayer, RoundBanner } from "./IntroLayer";
+import { freshDeal, IntroLayer, RoundBanner } from "./IntroLayer";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
 import { ProfileBox } from "./ProfileBox";
 import { CoachLine, useCoach } from "./CoachLine";
@@ -66,10 +66,12 @@ const HEARD = new Map<string, number>();
 const SAY_MS = 6000; // (owner 2026-12-08) how long an out-loud bubble stays on the seat
 const CHAT_EVENTS = new Set(["say", "chat", "whisper", "whisper_seen", "heard"]);
 
-export function Table({ intro = true, view, deadline, now, total = 20, onMove, initialOpen = null, voice = null, bots = [], onWhisper, onTell, onChat, onAnnounce, initialBox = null }: {
+export function Table({ intro = true, onIntroDone, view, deadline, now, total = 20, onMove, initialOpen = null, voice = null, bots = [], onWhisper, onTell, onChat, onAnnounce, initialBox = null }: {
   view: TableView; deadline: number | null; now: () => number; total?: number; onMove: (m: Move) => void;
   /** dev previews: false = no village intro */
   intro?: boolean;
+  /** this phone is through the start screens (film, who wins, roles) */
+  onIntroDone?: () => void;
   /** the bots' seats (they get tags, not chat) */
   bots?: number[];
   /** dev preview only: start with this seat's box open */
@@ -104,6 +106,8 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
   });
   const [picked, setPicked] = useState<number[]>([]);
   const spot = useSpotlight(view);
+  // the start screens lie see-through over the table: until they are done, no centre box, clock or "thinking" behind the words
+  const [starting, setStarting] = useState(() => intro && freshDeal(view.events));
   const [note, setNote] = useState<{ text: string; until: number } | null>(null);
   // [1.4c] roles in play: shown once when a game opens (before anyone has passed), and on tapping ROUND in the middle.
   // (owner 2026-11-23: "let both be there, be safe") kept as well as the roles face up in the lobby
@@ -362,8 +366,8 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
 
         <Altar view={view} go={!replaying} />
         {view.phase.kind === "over" && replaying && <StoneReplay key={replayKey} view={view} onDone={endReplay} />}
-        {!chatShown && <Centre view={view} now={t} words={words} onRoles={() => { play("tap"); setRolesOpen(true); }} />}
-        <Seats clock={left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} thinking={spot ? null : thinking} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims} saying={saying} bubbles={false}
+        {!chatShown && !starting && <Centre view={view} now={t} words={words} onRoles={() => { play("tap"); setRolesOpen(true); }} />}
+        <Seats clock={!starting && left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} thinking={spot || starting ? null : thinking} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims} saying={saying} bubbles={false}
           onSeat={!open && !giving && up.length === 0 ? (s) => { // (owner 2026-12-07) seats stay tappable in a vote: announce from there
             play("tap");
             // making a group: a tap adds or removes a living player
@@ -510,7 +514,7 @@ export function Table({ intro = true, view, deadline, now, total = 20, onMove, i
         {/* the moment on the table (owner 2026-12-06: no films — the card flies between the lit players) */}
         {/* your private result (Kundli, Talashi, Hera Pheri, Teer Kaman, Bhukamp), after its film — owner 2026-11-22 */}
         <SecretLayer view={view} hold={rolesOpen || chatShown} />
-        {intro && <IntroLayer view={view} />}
+        {intro && <IntroLayer view={view} onDone={() => { setStarting(false); onIntroDone?.(); }} />}
         {settings && <SettingsSheet onClose={() => setSettings(false)} />}
 
       </div>

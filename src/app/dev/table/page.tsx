@@ -16,7 +16,7 @@
 //   ?coach=1      the coach on, at a bot table (strategy tips); set before load: localStorage tunga:coach=on
 //   ?phase=lobby  the waiting room (n seated, you host) — preview only, nothing is sent
 //   ?moment=tk|tkhit|dal  a Teer Kaman miss / hit, or a Dal Badal, 2.5 s after opening
-//   ?intro=1      play the village intro (off by default in dev)
+//   ?intro=1      the start of a game: Welcome film, who wins, roles in play (off by default in dev)
 //   ?phone=1      show it inside a true 442×884 phone frame (headless Chrome can't make a window that narrow)
 import { notFound, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -214,7 +214,7 @@ export default function DevTable() {
   // (2026-12-08) ?phase=lobby: the waiting room with n seated (you = the host, seat 0); nothing is sent anywhere
   if (q.get("phase") === "lobby") {
     const names = NAMES.slice(0, n);
-    const fake = { code: "ABCDE", version: 1, status: "lobby", you: { seat: 0, name: names[0], host: true, away: false, alerts: false },
+    const fake = { code: "ABCDE", version: 1, status: "lobby", you: { seat: 0, name: names[0], host: true, away: false, alerts: false, ready: false },
       lobby: { names, bots: names.map((_, i) => i > 0), table: TABLE, min: 4, max: 12 }, view: null, deadline: null, serverNow: 0,
       messages: [], timers: {}, voice: "mesh", host: 0, away: [], bots: [], muted: [], next: null } as unknown as ClientState;
     return <WaitingRoom state={fake} token="dev" onStarted={() => {}} voice={null} />;

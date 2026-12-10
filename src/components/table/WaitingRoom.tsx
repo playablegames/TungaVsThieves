@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { play, unlockOnFirstTap } from "@/lib/sfx";
 import { setMood, startMusicOnFirstTap, stopMusic } from "@/lib/music";
+import { preloadWelcome } from "@/lib/welcomeFilm";
 import { THIEVES, VILLAGERS } from "@/rules/game";
 import type { ClientState } from "@/server/game";
 import { BOX_TOP, HAND_TOP, W, H, seatSpot } from "./layout";
@@ -52,7 +53,7 @@ export function WaitingRoom({ state, token, onStarted, voice, spinning = false }
     return () => clearTimeout(a);
   }, [spinning]);
   // MUSIC (owner 2026-11-23): the table's score plays in the lobby too (after the first tap, as browsers require)
-  useEffect(() => { unlockOnFirstTap(); startMusicOnFirstTap(); setMood("calm"); }, []);
+  useEffect(() => { unlockOnFirstTap(); startMusicOnFirstTap(); setMood("calm"); void preloadWelcome(); }, []);
   // SAFETY: the mic starts OFF in the lobby — nobody is heard until they choose to talk
   const quieted = useRef(false);
   useEffect(() => {

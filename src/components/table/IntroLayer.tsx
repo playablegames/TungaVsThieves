@@ -1,90 +1,108 @@
 "use client";
-// ENTERING THE VILLAGE (owner 2026-12-09: "Make an intro like you've entered the village… set the vibe… villagers protect
-// the stones, thieves steal the stones, shuffle role cards, shuffle action cards"). On the table, never off it:
-//  · game start: night lifts off the courtyard, then the setup in beats over the centre (INTRO_MS on the server holds the
-//    first clock just as long); Skip ends it early
+// THE START OF A GAME (owner 2026-12-10, the owner's script and order):
+//   1 the Remotion film "Welcome to Tunga Village" (video/Welcome.tsx → public/video/welcome-v4.mp4), Skip ends it
+//   2 the table, and over it (see-through, owner: "so you could see the table too") how each side wins
+//   3 the roles in play over the table, the same way (RolesSheet)
+// Each moves on by itself, so a phone left alone never blocks its player. A film that won't start is skipped.
 //  · each new round: a short banner (ROUND_MS). The cards are dealt once, at the start, so rounds never show a fake shuffle.
 /* eslint-disable @next/next/no-img-element */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { playCues } from "@/lib/filmCues";
 import { play } from "@/lib/sfx";
+import { welcomeSrc } from "@/lib/welcomeFilm";
 import type { TableView } from "@/server/game";
-import { BOX_TOP, CY, HAND_TOP, W } from "./layout";
-
-import { INTRO_BEATS, ROUND_MS } from "./spot";
+import { BOX_TOP, HOLLOWS, W } from "./layout";
+import { RolesSheet, SEE_THROUGH } from "./RolesSheet";
+import { GOAL_MS, ROLES_MS, ROUND_MS } from "./spot";
 
 type Ev = TableView["events"][number];
-const MOVES = new Set(["play", "pass", "teer_kaman", "dal_badal", "ballot", "say", "announce", "whisper"]);
+const MOVES = new Set(["play", "pass", "teer_kaman", "dal_badal", "ballot"]); // not talk: a bot may speak at the deal
 
-/** a game that has only just been dealt: nobody has moved or spoken yet */
+/** a game that has only just been dealt: nobody has moved yet */
 export function freshDeal(events: Ev[]): boolean {
   return events.length > 0 && !events.some((e) => MOVES.has(e.type));
 }
 
-const BEATS: { text: string; sub?: string; art: "moon" | "tunga" | "thieves" | "stones" | "roles" | "cards" }[] = [
-  // (owner 2026-12-10 "bombard the player with 7 screens at the start") ONE beat, ~2 s — no more
-  { text: "You've entered the village…", sub: "Villagers protect the Stones · Thieves steal them", art: "moon" },
-];
-
-function Art({ art }: { art: (typeof BEATS)[number]["art"] }) {
-  const img = "drop-shadow-[0_6px_14px_rgba(0,0,0,.7)]";
-  switch (art) {
-    case "moon": return <span className="block size-[64px] rounded-full bg-[radial-gradient(circle_at_38%_38%,#fff8dc,#f7e3a0_55%,#c9a64a)] shadow-[0_0_40px_14px_rgba(255,236,170,.35)]" />;
-    case "tunga": return <img src="/art/badges/tunga.webp" alt="" className={`h-[74px] w-auto ${img}`} />;
-    case "thieves": return <img src="/art/badges/thieves.webp" alt="" className={`h-[74px] w-auto ${img}`} />;
-    case "stones": return (
-      <span className="flex gap-3">
-        <img src="/art/v2/stone_tunga-art.webp" alt="" className={`tt-swirl size-[56px] object-contain ${img}`} />
-        <img src="/art/v2/stone_bhadra-art.webp" alt="" className={`tt-swirl size-[56px] object-contain ${img}`} style={{ animationDelay: "-.6s" }} />
-      </span>
-    );
-    case "roles": return (
-      <span className="relative block h-[78px] w-[120px]">
-        {[-1, 0, 1].map((k) => (
-          <img key={k} src="/art/cards/back.webp" alt="" className={`tt-shuffle absolute left-1/2 top-0 h-[76px] w-[54px] rounded-[5px] ${img}`}
-            style={{ ["--k" as string]: k, animationDelay: `${(k + 1) * 0.12}s` }} />
-        ))}
-      </span>
-    );
-    case "cards": return (
-      <span className="flex gap-1.5">
-        {["/art/v2/kundli-face.webp", "/art/v2/faisla-face.webp", "/art/v2/teer_kaman-face.webp"].map((src, k) => (
-          <img key={src} src={src} alt="" className={`tt-deal h-[50px] w-[58px] rounded-[5px] ${img}`} style={{ animationDelay: `${k * 0.15}s` }} />
-        ))}
-      </span>
-    );
-  }
+function Film({ onDone }: { onDone: () => void }) {
+  const [src] = useState(welcomeSrc);
+  const video = useRef<HTMLVideoElement>(null);
+  const started = useRef(false);
+  const stop = useRef<() => void>(() => {});
+  useEffect(() => {
+    // the film always plays to its end (owner 2026-12-10 "you're cutting the film"): no fixed time limit. Only a film that
+    // stands still for 4 s on an open screen (slow data, battery saver) is given up, so it can never hold the table.
+    let at = -1, still = 0;
+    const id = setInterval(() => {
+      const v = video.current;
+      if (!v || document.visibilityState === "hidden") { still = 0; return; }
+      if (v.paused && !v.ended) void v.play().catch(() => {});
+      still = v.currentTime === at ? still + 1 : 0;
+      at = v.currentTime;
+      if (still >= 8) onDone();
+    }, 500);
+    return () => { clearInterval(id); stop.current(); };
+  }, [onDone]);
+  return (
+    <div className="absolute inset-0 bg-black" role="dialog" aria-label="Welcome to Tunga Village. We have 2 Stones more precious than our lives: the Tunga Stone and the Bhadra Stone. And we thieves are ready to steal them. Let the game begin.">
+      <video ref={video} src={src} muted playsInline autoPlay preload="auto" className="absolute inset-0 size-full object-cover"
+        onPlaying={() => { if (!started.current) { started.current = true; stop.current = playCues("welcome", play); } }}
+        onEnded={onDone} onError={onDone} />
+      <button onClick={() => { play("tap"); onDone(); }}
+        className="absolute right-4 top-[18px] min-h-11 rounded-full bg-[#021230d9] px-5 text-[14px] font-semibold text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.55)] active:scale-95">Skip</button>
+    </div>
+  );
 }
 
-export function IntroLayer({ view }: { view: TableView }) {
-  // only a game that was just dealt when this phone opened it (a reload mid-game stays quiet)
-  const [on, setOn] = useState(() => freshDeal(view.events));
-  const [beat, setBeat] = useState(0);
-  useEffect(() => {
-    if (!on) return;
-    play("tap");
-    const ids = BEATS.map((_, i) => setTimeout(() => setBeat(i), i * INTRO_BEATS));
-    ids.push(setTimeout(() => setOn(false), BEATS.length * INTRO_BEATS));
-    return () => ids.forEach(clearTimeout);
-  }, [on]);
-  if (!on) return null;
-  const b = BEATS[beat];
-  // the night lifts as the setup goes on
-  const dark = Math.max(0, 0.82 - beat * 0.15);
+function Goal({ onDone }: { onDone: () => void }) {
+  useEffect(() => { const id = setTimeout(onDone, GOAL_MS); return () => clearTimeout(id); }, [onDone]);
+  const title = "font-[family-name:var(--font-cinzel)] whitespace-nowrap text-[44px] font-bold leading-none";
+  // the two Stones sit in the table's own hollows, between the side that keeps them and the side that steals one
+  const stones = [["stone_tunga", "255,180,50"], ["stone_bhadra", "70,140,255"]] as const;
   return (
-    <div className="absolute inset-x-0 top-0 z-[25]" style={{ height: HAND_TOP + 234 }} role="status" aria-live="polite">
-      <div className="absolute inset-0 transition-[background] duration-[1100ms] ease-out" style={{ background: `rgba(2,6,18,${dark})` }} />
-      <div key={beat} className="tt-pop absolute flex min-h-[214px] w-[310px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-2.5 rounded-[18px] px-4 py-4 text-center shadow-[inset_0_0_0_1.5px_#f7bb1f,0_18px_40px_rgba(0,0,0,.75)]"
-        style={{ left: W / 2, top: CY + 60, background: "linear-gradient(rgba(12,44,107,.97), rgba(2,18,48,.98))" }}>
-        <Art art={b.art} />
-        <p className="font-[family-name:var(--font-cinzel)] text-[22px] font-bold leading-tight tracking-[1px] text-[#f7bb1f] [text-shadow:0_2px_10px_rgba(0,0,0,.9)]">{b.text}</p>
-        {b.sub && <p className="text-[13.5px] text-[#ffe7a6] [text-shadow:0_1px_6px_#000]">{b.sub}</p>}
+    <div className="absolute inset-0 text-center" role="dialog" aria-label="How to win"
+      style={{ background: SEE_THROUGH, textShadow: "0 2px 8px #000, 0 0 18px #000" }}>
+      <div className="tt-pop absolute inset-x-6 flex flex-col items-center" style={{ top: 48 }}>
+        <img src="/art/badges/tunga.webp" alt="" className="h-[78px] w-auto" />
+        <p className={`mt-3 text-[#ffc933] ${title}`}>Villagers win</p>
+        <p className="mt-2 text-[25px] font-bold leading-tight text-white">by protecting both Stones</p>
       </div>
-      <div className="absolute flex -translate-x-1/2 gap-1.5" style={{ left: W / 2, top: CY + 60 + 124 }} aria-hidden>
-        {BEATS.map((_, i) => <span key={i} className="size-1.5 rounded-full" style={{ background: i <= beat ? "#f7bb1f" : "rgba(247,187,31,.3)" }} />)}
+      {stones.map(([art, glow], i) => (
+        <span key={art} className="absolute grid size-[104px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full"
+          style={{ left: HOLLOWS[i].x, top: HOLLOWS[i].y, background: `radial-gradient(circle, rgba(${glow},.75), transparent 68%)` }}>
+          <img src={`/art/v2/${art}-art.webp`} alt="" className="tt-pop size-[68px] object-contain" style={{ animationDelay: `${0.25 + i * 0.15}s` }} />
+        </span>
+      ))}
+      <p className="absolute inset-x-0 font-[family-name:var(--font-cinzel)] text-[44px] font-bold leading-none text-white" style={{ top: 372 }}>&amp;</p>
+      <div className="tt-pop absolute inset-x-6 flex flex-col items-center" style={{ top: 440, animationDelay: ".5s" }}>
+        <img src="/art/badges/thieves.webp" alt="" className="h-[78px] w-auto" />
+        <p className={`mt-3 text-[#ff7d6c] ${title}`}>Thieves win</p>
+        <p className="mt-2 text-[25px] font-bold leading-tight text-white">by stealing any one</p>
       </div>
-      <button onClick={() => { play("tap"); setOn(false); }}
-        className="absolute right-4 rounded-full bg-[#021230d9] px-4 py-2 text-[13px] font-semibold text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.55)] active:scale-95"
-        style={{ top: 18 }}>Skip</button>
+      <button onClick={() => { play("tap"); onDone(); }}
+        className="absolute left-1/2 top-[726px] h-[52px] w-[320px] -translate-x-1/2 rounded-2xl text-[19px] font-bold text-[#2a1404] [text-shadow:none] active:brightness-90"
+        style={{ background: "linear-gradient(#f7c94a, #e0a020)", boxShadow: "inset 0 1px 0 #ffe7a6, 0 4px 0 #8a5a08" }}>Next</button>
+    </div>
+  );
+}
+
+function Roles({ roles, onDone }: { roles: string[]; onDone: () => void }) {
+  useEffect(() => { const id = setTimeout(onDone, ROLES_MS); return () => clearTimeout(id); }, [onDone]);
+  return <RolesSheet roles={roles} onClose={onDone} />;
+}
+
+const toGoal = (s: number) => Math.max(s, 1), toRoles = (s: number) => Math.max(s, 2), toTable = (s: number) => Math.max(s, 3);
+
+export function IntroLayer({ view, onDone }: { view: TableView; onDone?: () => void }) {
+  // only a game that was just dealt when this phone opened it (a reload mid-game stays quiet): 0 film · 1 goal · 2 roles · 3 table
+  const [step, setStep] = useState(() => (freshDeal(view.events) ? 0 : 3));
+  const [go] = useState(() => ({ goal: () => setStep(toGoal), roles: () => setStep(toRoles), table: () => setStep(toTable) }));
+  const done = useRef(onDone);
+  useEffect(() => { done.current = onDone; }, [onDone]);
+  useEffect(() => { if (step === 3) done.current?.(); }, [step]);
+  if (step === 3) return null;
+  return (
+    <div className="absolute inset-0 z-[30]">
+      {step === 0 ? <Film onDone={go.goal} /> : step === 1 ? <Goal onDone={go.roles} /> : <Roles roles={view.rolesInPlay} onDone={go.table} />}
     </div>
   );
 }

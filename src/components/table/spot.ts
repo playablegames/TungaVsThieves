@@ -7,8 +7,11 @@ import type { TableView } from "@/server/game";
 
 type Ev = TableView["events"][number];
 export const SPOT_MS = 1600;
-/** (owner 2026-12-09) the village intro: 6 beats this long (the server's INTRO_MS holds the first clock for it) */
-export const INTRO_BEATS = 2200; // one beat (owner 2026-12-10: not 6 screens)
+/** THE START OF A GAME (owner 2026-12-10): the Welcome film → who wins → the roles in play. Each screen's longest stay;
+ *  the server holds the first clock for all three, or until every person is through them (server/game.ts introLeft) */
+export const FILM_MS = 11_800; // video/Welcome.tsx, 354 frames
+export const GOAL_MS = 6_000;
+export const ROLES_MS = 10_000;
 /** the new-round banner; the clock waits for it */
 export const ROUND_MS = 2200;
 

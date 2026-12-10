@@ -57,6 +57,8 @@ export const api = {
   rename: (code: string, token: string, index: number, name: string) =>
     call(`/api/games/${code}/name`, { method: "POST", token, body: JSON.stringify({ index, name }) }),
   reclaim: (code: string, token: string) => call(`/api/games/${code}/reclaim`, { method: "POST", token }),
+  /** through the start screens: the first clock starts once everyone is (2026-12-10) */
+  ready: (code: string, token: string) => call(`/api/games/${code}/ready`, { method: "POST", token }),
   rematch: (code: string, token: string) => call<{ code: string }>(`/api/games/${code}/rematch`, { method: "POST", token }),
   tick: (code: string) => call<{ applied: boolean }>(`/api/games/${code}/tick`, { method: "POST" }),
   /** host: mute / unmute a player for everyone (2026-10-14) */

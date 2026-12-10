@@ -4,6 +4,7 @@ import { TeerKamanMiss } from "./TeerKamanMiss";
 import { DalBadal } from "./DalBadal";
 import { YourRole } from "./YourRole";
 import { HeraPheri } from "./HeraPheri";
+import { CUT, Welcome } from "./Welcome";
 import { Talashi } from "./Talashi";
 import { Bhukamp, Faisla, FaislaResult, FinalVote, Kundli, NewRound, TeerKamanAim, VoteGift, Winner } from "./Moments";
 
@@ -19,6 +20,7 @@ export const RemotionRoot = () => (
       height={1440}
       defaultProps={{ role: "kisaan", thief: false }}
     />
+    <Composition id="Welcome" component={Welcome} durationInFrames={CUT.end} fps={30} width={720} height={1440} />
     <Composition id="TeerKamanHit" component={TeerKamanHit} durationInFrames={60} fps={30} width={720} height={1440} />
     <Composition id="TeerKamanMiss" component={TeerKamanMiss} durationInFrames={75} fps={30} width={720} height={1440} />
     <Composition id="HeraPheri" component={HeraPheri} durationInFrames={60} fps={30} width={720} height={1440} />

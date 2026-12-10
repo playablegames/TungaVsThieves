@@ -82,7 +82,7 @@ export function TableScreen({ code }: { code: string }) {
 
   return (
     <>
-      <Table view={state.view} deadline={state.deadline} now={now} total={state.timers.turn} onMove={act} voice={me ? voice : null} bots={state.bots} onWhisper={whisper} onTell={tellTo} onChat={say} onAnnounce={announce} />
+      <Table key={C} intro={!state.you.ready} onIntroDone={() => { if (!state.you.ready && state.status === "playing") api.ready(C, token!).then(refresh).catch(() => {}); }} view={state.view} deadline={state.deadline} now={now} total={state.timers.turn} onMove={act} voice={me ? voice : null} bots={state.bots} onWhisper={whisper} onTell={tellTo} onChat={say} onAnnounce={announce} />
       {state.you.away && state.status === "playing" && (
         <button onClick={() => reclaim()}
           className="fixed inset-x-3 top-[max(10px,env(safe-area-inset-top))] z-50 rounded-2xl bg-[#3a2a08f2] px-4 py-3 text-center text-[14px] font-semibold text-[#ffe7a6] shadow-[inset_0_0_0_2px_#f7bb1f,0_8px_24px_rgba(0,0,0,.5)]">

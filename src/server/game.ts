@@ -11,7 +11,7 @@ import { BotTable, talkyOf, type BotSeat } from "./bots";
 import { ping, store, type ChatMessage, type GameRow, type Timers } from "./store";
 import { awardTable, claimSeat } from "./points";
 import { NAME_MAX } from "@/lib/names";
-import { SPOT_MS, ROUND_MS, spotFor } from "@/components/table/spot";
+import { FILM_MS, GOAL_MS, ROLES_MS, SPOT_MS, ROUND_MS, spotFor } from "@/components/table/spot";
 import { readWords, wordsContext } from "@/rules/words";
 import { cleanText } from "@/lib/chatText";
 import { canSpeak, ACTIONS, closeVoteNow, move, newGame, RuleError, TABLE, tell, timeoutMove, view, waitingOn, type Move, type State } from "@/rules/game";
@@ -40,8 +40,11 @@ export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 12;
 /** (owner 2026-12-09) talking on your own turn is a BOT rule only (canSpeak); people talk any time — kept for old phones */
 export const TALK_ON_TURN = "Talk on your turn";
-/** every phone opens on the village intro (IntroLayer: 6 beats of INTRO_BEATS); the first clock waits for it */
-export const INTRO_MS = 2_500; // one intro beat (owner 2026-12-10)
+/** every phone opens on the Welcome film, who wins, and the roles in play (IntroLayer, owner 2026-12-10): the longest they take */
+export const INTRO_MS = FILM_MS + GOAL_MS + ROLES_MS + 4_000; // + the lobby flip and a slow film start
+/** how long the clock and the bots still wait for the start screens: nothing once every person is through them */
+const introLeft = (row: GameRow) =>
+  row.startedAt && row.lobby.some((p) => !p.bot && !p.ready) ? Math.max(0, row.startedAt + INTRO_MS - Date.now()) : 0;
 /** a human who times out this many decisions in a row gets a stand-in that plays safe (pass, no vote) */
 const AWAY_AFTER = 2;
 const BOT_SKILLS = ["average", "casual", "sharp"] as const;
@@ -143,7 +146,7 @@ function settle(row: GameRow, s: State, from: number, bots = new BotTable(botSea
   const prev = row.state?.phase;
   row.state = bots.flush(s);
   row.status = s.phase.kind === "over" ? "over" : "playing";
-  const hold = filmHoldMs(s, from);
+  const hold = filmHoldMs(s, from) + introLeft(row);
   const full = Date.now() + hold + (row.timers.turn || DECISION_SECONDS) * 1000;
   if (s.phase.kind === "vote") {
     // [3.4] OPEN VOTE (owner 2026-11-20): the clock does NOT restart on each ballot — it runs from when the vote opened.
@@ -185,9 +188,7 @@ function deal(row: GameRow): GameRow {
   let s = newGame(row.lobby.map((p) => p.name), randomInt(2 ** 31));
   const bots = new BotTable(botSeats(row), 0, s);
   s = bots.opening(s);
-  const next = settle(row, s, 0, bots);
-  if (next.deadline !== null) next.deadline += INTRO_MS;
-  return next;
+  return settle(row, s, 0, bots); // the first clock waits for the start screens (introLeft)
 }
 
 // ------------------------------------------------------------------ lobby
@@ -433,6 +434,20 @@ export async function tick(code: string) {
   return { applied: true };
 }
 
+/** a phone is through the start screens; when the last person is, the wait that is left comes off the clock */
+export async function ready(code: string, token: string | null) {
+  const now = await load(code);
+  if (now.status !== "playing" || now.lobby[seatOf(now, token)].ready) return { ok: true };
+  await mutate(code, (row) => {
+    const before = introLeft(row);
+    row.lobby[seatOf(row, token)].ready = true;
+    const saved = before - introLeft(row);
+    if (saved > 0 && row.deadline !== null) row.deadline = Math.max(Date.now() + 1000, row.deadline - saved);
+    return row;
+  });
+  return { ok: true };
+}
+
 /** the player taps "I'm back": the stand-in leaves their seat */
 /** PLAY TO PAY: a player who signed in after sitting down ties the account to their seat (before the game ends) */
 export async function attachAccount(code: string, token: string | null, uid: string | undefined) {
@@ -511,7 +526,7 @@ export interface ClientState {
   code: string;
   version: number;
   status: GameRow["status"];
-  you: { seat: number; name: string; host: boolean; away: boolean; alerts: boolean };
+  you: { seat: number; name: string; host: boolean; away: boolean; alerts: boolean; ready: boolean };
   /** before the game: who sits here, and the team sizes per table size ([1.2]) */
   lobby: { names: string[]; bots: boolean[]; table: typeof TABLE; min: number; max: number } | null;
   /** the game as this seat may see it (src/rules/game.ts view) */
@@ -539,7 +554,7 @@ export async function getState(code: string, token: string | null, sinceMsg: num
     code: row.code,
     version: row.version,
     status: row.status,
-    you: { seat: at, name: row.lobby[at].name, host: row.hostToken === token, away: Boolean(row.lobby[at].away), alerts: Boolean(row.lobby[at].push) },
+    you: { seat: at, name: row.lobby[at].name, host: row.hostToken === token, away: Boolean(row.lobby[at].away), alerts: Boolean(row.lobby[at].push), ready: Boolean(row.lobby[at].ready) },
     lobby: row.status === "lobby" ? { names: row.lobby.map((p) => p.name), bots: row.lobby.map((p) => Boolean(p.bot)), table: TABLE, min: MIN_PLAYERS, max: MAX_PLAYERS } : null,
     view: row.state ? view(row.state, at) : null,
     deadline: row.deadline,
