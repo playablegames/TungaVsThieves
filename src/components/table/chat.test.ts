@@ -57,6 +57,7 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
       "Tinku passed R1",
       "Tinku whispers: I am Kisaan R1",
       "Tinku says: Golu is lying R2",
+      "Tinku gave the extra vote to Shyam R2",
       "Tinku played Talashi on you R2",
       "You say: Tinku is Chor R2",
       "You whisper: why me? R2",

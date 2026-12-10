@@ -86,7 +86,7 @@ export function moveOf(e: Ev, name: (s: number) => string): { actor: number; sea
     case "dal_badal": return { actor: a, seats: [a, ...(d.targets ?? [])], text: `played Dal Badal, showed ${d.role}, swapped with ${(d.targets ?? []).map(name).join(" and ")}` };
     case "ballot": return { actor: a, seats: [a, ...(typeof d.for === "number" ? [d.for] : [])], text: `voted ${typeof d.for === "number" ? name(d.for) : "nobody"}` };
     case "out": return { actor: a, seats: [a], text: /voted out/.test(e.msg) ? "was voted out" : "is out" };
-    case "gift": return { actor: a, seats: [a, d.to!], text: `gave the vote to ${name(d.to!)}` };
+    case "gift": return { actor: a, seats: [a, d.to!], text: `gave the extra vote to ${name(d.to!)}` };
     // (owner 2026-12-07: "every action ... must be visible on his chat") the table sees THAT they whispered
     case "whisper_seen": {
       const others = Array.isArray(d.group) ? d.group.filter((x) => x !== a) : typeof d.to === "number" ? [d.to] : [];
@@ -97,12 +97,12 @@ export function moveOf(e: Ev, name: (s: number) => string): { actor: number; sea
 }
 
 /** (owner 2026-12-10 "I just want action card played or passed and his own chats, no clutter at all") the only moves on a page */
-const ACTIONS = new Set(["play", "pass", "teer_kaman", "dal_badal"]);
+const ACTIONS = new Set(["play", "pass", "teer_kaman", "dal_badal", "gift"]); // gift: the extra vote they gave (owner, same day)
 
 /** THE FILE: every line of one chat, oldest first, the whole game.
  *  (owner 2026-12-08 "less text, bigger words") the name then the words ("Raju: I am Kisaan"), moves in a few words with no
  *  name when they are this player's own, a line said again is not shown again.
- *  (owner 2026-12-10) ONLY: the cards this player played or passed, what they said, and what you said to or about them.
+ *  (owner 2026-12-10) ONLY: the cards this player played or passed, the extra vote they gave, what they said (about anyone), and what you said to or about them.
  *  No votes, no "whispered to", nothing other players did or said about them, no "You saw". */
 export function chatLines(view: TableView, key: ChatKey): Line[] {
   const you = view.you;
