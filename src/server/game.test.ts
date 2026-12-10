@@ -247,18 +247,18 @@ describe("after the game", () => {
 });
 
 describe("chat", () => {
-  it("anyone seated may chat, 80 letters of text (owner 2026-12-05), one message every 2 seconds", async () => {
+  it("anyone seated may chat, 200 letters of text (owner 2026-12-05), one message every 2 seconds", async () => {
     const { code, token } = await createBotGame("Asha", 4); await startGame(code, token); // bot tables open in the lobby (owner 2026-11-23)
     chatLimit.gapMs = 2000;
     const me0 = (await row(code)).lobby.findIndex((p) => p.token === token);
     await turnTo(code, (me0 + 1) % 4);
     await turnTo(code, me0);
-    await chat(code, token, "x".repeat(150));
+    await chat(code, token, "x".repeat(250));
     await fails(chat(code, token, "again"), 429);
     vi.setSystemTime(Date.now() + 2001);
     await chat(code, token, "again");
     const m = (await getState(code, token, 0)).messages;
-    expect(m.map((x) => x.text)).toEqual(["x".repeat(80), "again"]);
+    expect(m.map((x) => x.text)).toEqual(["x".repeat(200), "again"]);
     await fails(chat(code, "nobody", "hi"), 403);
   });
   it("(2026-12-03) at a table with bots, typed words reach the bots as talk; small talk reaches them as nothing", async () => {

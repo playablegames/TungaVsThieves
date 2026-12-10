@@ -49,7 +49,7 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     // (owner 2026-12-08 "less text") their own moves without the name, others' with it; "Name: words"
     expect(chatLines(g, "p:1").map((l) => `${l.lead ? `${l.lead} ` : ""}${l.text} R${l.round}`)).toEqual([
       "Tinku passed R1",
-      "Tinku says: I am Kisaan R1",
+      "Tinku whispers: I am Kisaan R1",
       "Golu played Kundli on Tinku R2",
       "Golu says: Tinku is Daku R2",
       "Tinku says: Golu is lying R2",
@@ -86,7 +86,13 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
       ev(2, "teer_kaman", "Tinku shoots at Shyam as Kisaan: HIT.", { seat: 1, target: 2, hit: true, roles: ["Kisaan"] }),
       ev(3, "announce", "I am Baba. I have the Tunga Stone", { seat: 0, about: 0, tag: { role: "Baba", stone: "TUNGA" } }),
     ]);
-    expect(seatClaims(g)).toEqual({ 0: { role: { now: "Baba", was: undefined }, stone: { now: "Tunga", was: undefined } }, 1: { role: { now: "Not Chor/Daku", was: undefined } }, 2: { role: { now: "Kisaan", sure: true, was: undefined } } }); // a hit = confirmed
+    expect(seatClaims(g)).toEqual({ 0: { role: { now: "Baba", was: undefined }, stone: { now: "Tunga", was: undefined } }, 2: { role: { now: "Kisaan", sure: true, was: undefined } } }); // 1 role named + hit = confirmed; 2 named = no tag
+  });
+  it("(owner 2026-12-10) a hit with 2 roles named tags nobody; the shooter's word after it is a claim", () => {
+    const hit = ev(1, "teer_kaman", "Golu shoots at Tinku as Chor or Daku: HIT.", { seat: 3, target: 1, hit: true, roles: ["Chor", "Daku"] });
+    expect(seatClaims(view([hit]))).toEqual({});
+    const g = view([hit, ev(2, "announce", "Tinku is Daku", { seat: 3, about: 1, tag: { role: "Daku" } })]);
+    expect(seatClaims(g)).toEqual({ 1: { role: { now: "Daku", was: undefined } } });
   });
   it("(owner 2026-12-10) a hit exposes the lie; a miss strikes the claim it rules out", () => {
     const g = view([
@@ -135,12 +141,12 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
 });
 
 import { cleanText, typingText } from "@/lib/chatText";
-describe("chat text (owner 2026-12-05): text only, 80 letters", () => {
+describe("chat text (owner 2026-12-05): text only, 200 letters", () => {
   it("drops emoji and symbols, keeps Hinglish and Hindi", () => {
     expect(cleanText("  Tinku 😂😂 is   lying!! 🔥 ")).toBe("Tinku is lying!!");
     expect(cleanText("tera stone kahan hai? मैं किसान")).toBe("tera stone kahan hai? मैं किसान");
     expect(cleanText("😂🔥")).toBe("");
-    expect(cleanText("a".repeat(200))).toHaveLength(80);
+    expect(cleanText("a".repeat(300))).toHaveLength(200);
     expect(typingText("hi 👋 ")).toBe("hi  ");
   });
 });

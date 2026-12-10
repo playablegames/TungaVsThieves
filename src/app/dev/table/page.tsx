@@ -9,13 +9,15 @@
 //   ?phase=gift     you were just put out: give your extra vote
 //   ?phase=out      you are out, watching
 //   ?phase=over     the end screen (a thief holds a Stone, one player is out); ?win=V for a village win
-//   ?box=3        open the tap-a-player box on seat 3 (Chat + tags)
+//   ?box=3        open seat 3's page (chat: Whisper / Announce)
 //   ?ask=role     the player after you asks your role out loud (&priv=1 by whisper; ask=stone: your Stones)
 //   ?chat=1       sample chat: whispers to you, a group, table talk (your own messages are added as you send)
 //   ?phase=end      a whole bot game played out (&seed=5): the real end story (What happened)
 //   ?coach=1      the coach on, at a bot table (strategy tips); set before load: localStorage tunga:coach=on
 //   ?phase=lobby  the waiting room (n seated, you host) — preview only, nothing is sent
 //   ?moment=tk|tkhit|dal  a Teer Kaman miss / hit, or a Dal Badal, 2.5 s after opening
+//   ?argue=1      an argument is on: role and Stone claims above the players who said them (&who=all: everyone talks)
+//   ?long=1       the longest names allowed (12 letters)
 //   ?intro=1      the start of a game: Welcome film, who wins, roles in play (off by default in dev)
 //   ?phone=1      show it inside a true 442×884 phone frame (headless Chrome can't make a window that narrow)
 import { notFound, useSearchParams } from "next/navigation";
@@ -27,7 +29,10 @@ import { playGame, SKILLS } from "@/rules/brain";
 import type { ClientState, TableView } from "@/server/game";
 import { WaitingRoom } from "@/components/table/WaitingRoom";
 
-const NAMES = ["Moon", "Pappu", "Babu Rao", "Shyam", "Raju", "Munna", "Neha", "Kabir", "Meera", "Arjun", "Zoya", "Dev"];
+const SHORT = ["Moon", "Pappu", "Babu Rao", "Shyam", "Raju", "Munna", "Neha", "Kabir", "Meera", "Arjun", "Zoya", "Dev"];
+const NAMES = [...SHORT];
+/** ?long=1: the longest names allowed (12), to see that every wording stays in its box */
+const LONG = ["Satyanarayan", "Dnyaneshwari", "Mohammad Was", "Bhuvaneshwar", "Chandrashekh", "Maheshwari M", "Purushottama", "Gyaneshwar W", "Meenakshi Am", "Raghavendraa", "Venkateshwar", "Annapoornama"];
 
 /** the first seed where the player on turn holds a Kundli pair; you are that player, or the one before them */
 function opening(n: number, onTurn: boolean, card: Card = "KUNDLI"): { s: State; you: number } {
@@ -44,6 +49,7 @@ function opening(n: number, onTurn: boolean, card: Card = "KUNDLI"): { s: State;
 export default function DevTable() {
   if (process.env.NODE_ENV === "production") notFound();
   const q = useSearchParams();
+  NAMES.splice(0, 12, ...(q.get("long") ? LONG : SHORT)); // set on every render: the server keeps this module between pages
   const n = Math.min(12, Math.max(4, Number(q.get("n")) || 6));
   const onTurn = q.get("you") === "turn";
   const open = (q.get("open") as Card | null) ?? null;
@@ -88,7 +94,7 @@ export default function DevTable() {
         const hand = s.players[seat].hand;
         if (plays >= 3 && hand.some((c, i) => !c.endsWith("STONE") && c !== "DAL_BADAL" && hand.indexOf(c) !== i)) found = { s: structuredClone(s), you: seat };
       });
-      if (found) return found;
+      if (found) { const f = found as { s: State; you: number }; f.s.players.forEach((p, i) => { p.name = NAMES[i]; }); return f; } // real names, as players see them
     }
     if (!voting) return opening(n, onTurn, (q.get("pair") as Card | null) ?? "KUNDLI");
     // the player before you plays Faisla; three others vote, one of them for you
@@ -148,6 +154,18 @@ export default function DevTable() {
       { n: 90012, to: "all", type: "whisper_seen", msg: `${nm(A)} whispers to ${nm(C)}.`, data: { seat: A, to: C } },
     ];
   });
+  // ?argue=1: the argument starts 2 s after opening, as live words (then they turn into numbers)
+  useEffect(() => {
+    if (!q.get("argue")) return;
+    const id = setTimeout(() => {
+        const at = (k: number) => (start.you + k) % n, nm = (k: number) => start.s.players[at(k)].name;
+        const a = (i: number, k: number, msg: string) => ({ n: 90001 + i, to: "all", type: "announce", msg, data: { seat: at(k), about: at(k) } }) as TableView["events"][number];
+        const lines = [a(0, 1, `${nm(n - 1)} is Daku. ${nm(n - 1)} has the Tunga Stone`), a(1, n - 1, `I am Baba. ${nm(1)} has the Bhadra Stone`), a(2, 0, "I am Kisaan. I have no Stone")];
+        if (q.get("who") === "all") for (let k = 2; k < n - 1; k++) lines.push(a(10 + k, k, `I am Sarpanch. ${nm(1)} has the Tunga Stone`));
+      setSaid((x) => [...x, ...lines]);
+    }, 2000);
+    return () => clearTimeout(id);
+  }, [q, n, start]);
   const add = (e: Omit<TableView["events"][number], "n">) => { setSaid((x) => [...x, { ...e, n: 90100 + x.length } as TableView["events"][number]]); return Promise.resolve(true); };
   const withChat = (v: TableView): TableView => ({ ...v, events: [...v.events, ...said] });
   // (2026-12-06) ?spot=1: a Talashi is played 2 s after the table opens, to see the spotlight
@@ -202,7 +220,7 @@ export default function DevTable() {
       ? [{ n: 95200, to: "all", type: "dal_badal", msg: `${nm(A)} plays Dal Badal — ${nm(A)} is Daku! Roles shuffle.`, data: { seat: A, role: "Daku", targets: [B, C, start.you] } },
          { n: 95201, to: [start.you], type: "role", msg: "Your role card is now Chor (Team Thieves).", data: { role: "Chor", side: "T" } }]
       : [{ n: 95200, to: "all", type: "play", msg: `${nm(A)} plays TEER KAMAN on ${nm(B)}.`, data: { seat: A, target: B, card: "TEER_KAMAN" } },
-         { n: 95201, to: "all", type: "teer_kaman", msg: `${nm(A)} shoots at ${nm(B)} as Chor: ${hit ? "HIT" : "MISS"}.`, data: { seat: A, target: B, hit, roles: ["Chor"] } },
+         { n: 95201, to: "all", type: "teer_kaman", msg: `${nm(A)} shoots at ${nm(B)} as ${n > 6 ? "Chor or Daku" : "Chor"}: ${hit ? "HIT" : "MISS"}.`, data: { seat: A, target: B, hit, roles: n > 6 ? ["Chor", "Daku"] : ["Chor"] } },
          { n: 95202, to: "all", type: "out", msg: `${nm(hit ? B : A)} is out.`, data: { seat: hit ? B : A } }]) as TableView["events"];
     const id = setTimeout(() => setSaid((x) => [...x, ...evs]), 2500);
     return () => clearTimeout(id);

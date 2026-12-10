@@ -18,18 +18,18 @@ import { SecretLayer } from "./SecretLayer";
 import { Moments } from "./Moments";
 import { freshDeal, IntroLayer, RoundBanner } from "./IntroLayer";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
-import { ProfileBox } from "./ProfileBox";
 import { CoachLine, useCoach } from "./CoachLine";
 import { bumpCoachGames, coachOn, subscribeCoach } from "@/lib/coach";
-import { ChatBubbles, ChatPanel, chatList, membersOf, personKey, personOf, seatClaims, SELF, unreadCounts, newsOf, useKeyboardLift, type ChatKey } from "./WhisperPanel";
+import { ChatPanel, personKey, personOf, SELF, useKeyboardLift, type ChatKey } from "./WhisperPanel";
 import { CardFace, LINE } from "./CardSheet";
+import { lastMoves, liveWords } from "./live";
 import { CARD, isStoneCard } from "@/lib/cards";
 
 /** pairs played on nobody: the gold button plays them at once */
 const NO_NAMES = new Set<Card>(["FAISLA", "BHUKAMP"]);
 import { CardPanel, isQuietCard } from "./CardPanel";
-import { H, HAND_TOP, W } from "./layout";
-import { Seats, type Move_ } from "./Seats";
+import { chatFrame, H, HAND_TOP, W } from "./layout";
+import { Seats } from "./Seats";
 import { useTableSounds } from "./useTableSounds";
 import { VoteResult } from "./VoteResult";
 import { StoneReplay } from "./StoneReplay";
@@ -117,10 +117,9 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
   const [who, setWho] = useState<number | null>(null);
   const [settings, setSettings] = useState(false);
   // TAP A PLAYER (owner 2026-11-22): the box (Chat + tags), the chat itself, what you have read
-  const [box, setBox] = useState<number | null>(initialBox);
+
   // CHAT (owner 2026-12-05): the open chat, the group being picked, your own seat's menu, unsent words per chat
-  const [chatWith, setChatWith] = useState<ChatKey | null>(null);
-  const [chatMode, setChatMode] = useState<"chat" | "announce">("chat");
+  const [chatWith, setChatWith] = useState<ChatKey | null>(initialBox === null ? null : initialBox === you ? SELF : personKey(initialBox));
   const [picking, setPicking] = useState<number[] | null>(null);
   const [tapping, setTapping] = useState(false);
   const [drafts, setDrafts] = useState<Record<ChatKey, string>>({});
@@ -162,6 +161,8 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
   const open: Card | null = voting ? null : shooting ? "TEER_KAMAN"
     : playReady && armed === moment && !NO_NAMES.has(up[0]) ? up[0]
     : !myTurn && !passing && !quaking && up.length === 1 ? up[0] : null;
+  // (owner 2026-12-10) Bhukamp raised: first the question "left or right from everyone?", then your own card
+  const askSide = playReady && up[0] === "BHUKAMP";
   const passReady = !open && (myTurn || passing) && passN > 0 && up.length === passN;
   const nextName = (() => {
     const n = view.players.length;
@@ -210,20 +211,7 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
   // WHAT EVERYONE DID THIS ROUND (a tag on their seat), WHAT THEY SAID (a bubble for 7 s) — owner 2026-11-21
   // (owner 2026-11-24: "when I play the pair, whether a person passed or played is lost") each seat keeps its LAST move
   // until that player makes a new one — a new round no longer wipes every tag (a pair played last in a round did that)
-  const doing: Record<number, Move_> = {};
-  const fresh: Record<number, boolean> = {}; // their turn began and they haven't played yet this turn
-  for (const e of view.events) {
-    const d = (e.data ?? {}) as { seat?: number; card?: string; target?: number; hit?: boolean; roles?: string[] };
-    if (typeof d.seat !== "number") continue;
-    const who = (x?: number) => (x === undefined ? "" : x === you ? "you" : view.players[x]?.name ?? "");
-    // (owner 2026-11-23: "the pass signal is fake") the 3 cards that go on after a pair / Dal Badal / Bhukamp are not a
-    // choice to pass: only a turn where they played nothing shows "Passed"
-    if (e.type === "turn") fresh[d.seat] = true;
-    else if (e.type === "pass") { if (fresh[d.seat] && !(e.data as { auto?: boolean }).auto) doing[d.seat] = { kind: "pass", text: `${(e.data as { n?: number }).n ?? 3}` }; /* (owner 2026-12-10) "⏭ 3" */ fresh[d.seat] = false; }
-    else if (e.type === "play" && d.card) { fresh[d.seat] = false; doing[d.seat] = { kind: "play", card: d.card as Card, text: `${CARD[d.card as Card].name}${d.target !== undefined ? ` → ${who(d.target)}` : ""}${(e.data as { dir?: number }).dir === -1 ? " ▶ right" : (e.data as { dir?: number }).dir === 1 ? " ◀ left" : ""}` }; }
-    else if (e.type === "teer_kaman") { fresh[d.seat] = false; doing[d.seat] = { kind: "play", card: "TEER_KAMAN", text: `Teer Kaman → ${who(d.target)}` }; } // (owner 2026-12-09) the result lives in the target's TAG
-    else if (e.type === "dal_badal") { fresh[d.seat] = false; doing[d.seat] = { kind: "dal", card: "DAL_BADAL", text: "Dal Badal" }; }
-  }
+  const doing = lastMoves(view.events, view.players.map((p) => p.name), you);
   // (owner 2026-12-09 "whenever someone's turn comes you should see what they are thinking") the one deciding now
   const ph_ = view.phase;
   const thinking = ph_.kind === "turn" ? ph_.seat : ph_.kind === "aim" ? ph_.shooter : null;
@@ -263,29 +251,36 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
       if (!HEARD.has(k)) HEARD.set(k, t);
       if (t - HEARD.get(k)! >= SAY_MS) continue;
       const who = view.players[d.seat]?.name.replace(/\s*🤖/u, "") ?? "";
-      if (e.type === "announce" || e.type === "say" || e.type === "chat") {
-        const i = e.msg.indexOf(":");
-        w = { who, text: (e.type === "announce" || i < 0 ? e.msg : e.msg.slice(i + 1)).replace(/\s*🤖/gu, "").trim(), kind: "say", key: e.n };
-      } else if (e.type === "whisper" && (d.to === you || d.group?.includes(you))) w = { who, text: e.msg, kind: "whisper", key: e.n };
+      // (owner 2026-12-10) words said out loud sit above the speaker (live.ts), not here too
+      if (e.type === "whisper" && (d.to === you || d.group?.includes(you))) w = { who, text: e.msg, kind: "whisper", key: e.n };
       else if (e.type === "whisper_seen" && d.to !== you && !d.group?.includes(you)) w = { who, text: e.msg.replace(/\.$/, ""), kind: "seen", key: e.n };
     }
     return w;
   })();
   // (owner 2026-12-05) unread per chat (a person, a group, everyone); the seat shows its person's count; opening clears it
-  const unreadBy = unreadCounts(view, readTo, openedAt, chatWith);
-  const newsBy = newsOf(view, readTo, openedAt, chatWith);
-  // the number on a SEAT counts words only (whispers, claims); moves light the bubbles below, not every seat
-  const unread: Record<number, number> = {};
-  for (const [k, c] of Object.entries(unreadCounts(view, readTo, openedAt, chatWith, false))) { const p = personOf(k); if (p !== null) unread[p] = c; }
-  const [extra, setExtra] = useState<ChatKey[]>([]);
-  const chats = chatList(view, extra);
-  const openChat = (k: ChatKey | null, mode: "chat" | "announce" = "chat") => {
+  // (owner 2026-12-10) the number above a SEAT: what they said that you haven't opened — out loud or whispered to you
+  // (purple when a whisper is in it); words still showing above them don't count yet. Moves never count.
+  const unread: Record<number, { n: number; whisper: boolean }> = {};
+  for (const e of view.events) {
+    const d = (e.data ?? {}) as { seat?: number; to?: number };
+    const loud = e.type === "announce" || e.type === "say" || e.type === "chat";
+    if (typeof d.seat !== "number" || d.seat === you || !e.msg || !(loud || (e.type === "whisper" && d.to === you))) continue;
+    const k = personKey(d.seat);
+    if (k === chatWith || e.n <= (readTo[k] ?? openedAt) || saying[d.seat]?.key === e.n) continue;
+    const u = (unread[d.seat] ??= { n: 0, whisper: false });
+    u.n++; if (!loud) u.whisper = true;
+  }
+  const openChat = (k: ChatKey | null) => {
     if (chatWith !== null) setReadTo((r) => ({ ...r, [chatWith]: lastN }));
-    if (k !== null) { setReadTo((r) => ({ ...r, [k]: lastN })); if (k !== SELF && mode === "chat") setExtra((x) => (x.includes(k) ? x : [...x, k])); }
-    setChatWith(k); setChatMode(mode); setBox(null); setPicking(null); setChatAt(decision);
+    if (k !== null) setReadTo((r) => ({ ...r, [k]: lastN }));
+    setChatWith(k); setPicking(null); setChatAt(decision);
   };
-  // ANNOUNCED (owner 2026-12-07): roles / Stones said out loud about each player, shown on the seat
-  const claims = seatClaims(view);
+  // (owner 2026-12-10 "after that convert into unread msg notification like 1 above them") words pop up above the speaker for
+  // SAY_MS, at most 2 speakers at once; then they are a number on that player, and tapping them shows the message
+  const live = view.phase.kind === "over" ? {} : {
+    ...Object.fromEntries(Object.entries(liveWords({ events: view.events.filter((e) => (e.data as { seat?: number } | undefined)?.seat !== you || e.type === "turn") }, 1, 2)).filter(([k]) => saying[Number(k)])),
+    ...(saying[you] ? { [you]: liveWords(view, 1)[you] ?? [] } : {}), // your own words don't take one of the 2 places
+  };
   // A QUESTION PUT TO YOU (owner 2026-11-23): the latest "what is your role?" / "do you have a Stone?" this round that you
   // haven't answered (said or whispered a role or a Stone after it) or closed
   const asked = (() => {
@@ -335,8 +330,9 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
   // (owner 2026-12-09 "I hate the table becoming square… you can remove the centre box and chat can replace it") the
   // round table never changes: the chat takes the centre box's place, inside the ring of seats; with the keyboard up it
   // rises just enough to stay above it
-  const CHAT = { left: 112, width: W - 224, top: 190, height: 265 };
-  const chatTop = Math.max(56, Math.min(CHAT.top, H - lift - 8 - CHAT.height));
+  const spotFor = chatFrame(view.players.length);
+  const chatH = Math.min(spotFor.height, H - lift - 8 - 56);
+  const chatBox = { left: spotFor.left, width: spotFor.width, height: chatH, top: Math.min(spotFor.top, H - lift - 8 - chatH) };
   // (owner 2026-12-07 "make the players very dim and just highlight the active players") who is lit right now
   const acting = activeSeats(view);
   const lit = view.phase.kind === "over" ? null : spot?.seats ?? (acting.length === 1 ? acting : null);
@@ -345,7 +341,7 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
   // your cards in their printed near-square shape: big when you hold 2, smaller and overlapping when you hold 5
   const rest = hand.map((c, i) => ({ c, i })).filter(({ i }) => !selIdx.includes(i));
   const n = rest.length;
-  const cw = n <= 2 ? 118 : n === 3 ? 108 : 92; // (owner 2026-11-23: smaller; was 150/124/100)
+  const cw = n <= 2 ? 144 : n === 3 ? 128 : n === 4 ? 104 : 92; // (owner 2026-12-10: the chat circles' row is now your cards')
   const step = n > 1 ? Math.min(cw + 16, (W - 24 - cw) / (n - 1)) : 0;
   const x0 = (W - (cw + step * (n - 1))) / 2;
 
@@ -366,15 +362,13 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
 
         <Altar view={view} go={!replaying} />
         {view.phase.kind === "over" && replaying && <StoneReplay key={replayKey} view={view} onDone={endReplay} />}
-        {!chatShown && !starting && <Centre view={view} now={t} words={words} onRoles={() => { play("tap"); setRolesOpen(true); }} />}
-        <Seats clock={!starting && left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={doing} thinking={spot || starting ? null : thinking} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} claims={claims} saying={saying} bubbles={false}
+        {!chatShown && !starting && <Centre view={view} now={t} words={words} askSide={askSide} onRoles={() => { play("tap"); setRolesOpen(true); }} />}
+        <Seats clock={!starting && left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={chatShown ? {} : doing} thinking={chatShown ? null : spot || starting ? null : thinking} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} live={starting || spot || chatShown ? {} : live} saying={saying}
           onSeat={!open && !giving && up.length === 0 ? (s) => { // (owner 2026-12-07) seats stay tappable in a vote: announce from there
             play("tap");
             // making a group: a tap adds or removes a living player
             if (picking && tapping) { if (s !== you && view.players[s]?.alive) setPicking((x) => (x!.includes(s) ? x!.filter((y) => y !== s) : [...x!, s])); return; }
-            // chatting: a tap on the small table opens that player's chat (your own seat: your announcements)
-            if (chatShown) { if (s === you) openChat(SELF, "announce"); else openChat(personKey(s), "chat"); return; }
-            setBox(s); // (owner 2026-12-07) Chat or Announce
+            openChat(s === you ? SELF : personKey(s)); // (owner 2026-12-10) their page opens at once
           } : undefined} hideYou={(!voting && up.length > 0) || shooting}
           votes={view.phase.kind === "vote" ? liveCount(view.phase, view.extraVote) : undefined} />
         <VoteResult view={view} />
@@ -385,7 +379,7 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
 
         <div className="absolute inset-x-0 bottom-0 z-[1]" style={{ top: HAND_TOP }}>
           <div className="absolute inset-0 shadow-[0_-10px_24px_rgba(0,0,0,.5)]" style={{ background: "linear-gradient(rgba(2,10,30,.35), rgba(2,8,24,.9)), repeating-linear-gradient(90deg, rgba(255,231,166,.035) 0 1px, transparent 1px 12px), repeating-linear-gradient(0deg, #0e1a3c 0 6px, #0a1532 6px 12px)" }} />
-          <div className="absolute inset-x-0 top-[44px]" style={{ height: cw, visibility: voting || open || view.phase.kind === "over" ? "hidden" : undefined }}>
+          <div className="absolute inset-x-0 top-[30px]" style={{ height: cw, visibility: voting || open || view.phase.kind === "over" ? "hidden" : undefined }}>
             {rest.map(({ c, i }, k) => {
               const off = k - (n - 1) / 2;
               return (
@@ -415,18 +409,18 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
               <button key="quake"
                 className="tt-pop size-full truncate rounded-2xl bg-gradient-to-b from-[#f7c94a] to-[#e0a020] px-4 text-[16px] font-bold text-[#2a1404] shadow-[inset_0_1px_0_#ffe7a6,0_4px_0_#8a5a08] active:translate-y-0.5"
                 onClick={() => { play("tap"); const card = up[0]; setUp([]); onMove({ kind: "bhukamp", card }); }}>
-                {`Pass ${CARD[up[0]].name} to ${quakeTo}`}
+                {`Pass ${CARD[up[0]].name} ${quakeSide} to ${quakeTo}`}
               </button>
             </div>
           )}
-          {!open && playReady && !passReady && up[0] === "BHUKAMP" && (
+          {!open && askSide && !passReady && (
             // (owner 2026-12-09) Bhukamp: you pick the side every card goes
             <div className="absolute inset-x-4 bottom-[12px] grid h-[46px] grid-cols-2 gap-2">
               {([1, -1] as const).map((dir) => (
                 <button key={dir}
                   className="tt-pop truncate rounded-2xl bg-gradient-to-b from-[#f7c94a] to-[#e0a020] px-2 text-[15px] font-bold text-[#2a1404] shadow-[inset_0_1px_0_#ffe7a6,0_4px_0_#8a5a08] active:translate-y-0.5"
                   onClick={() => { play("tap"); setUp([]); onMove({ kind: "play", card: "BHUKAMP", dir }); }}>
-                  {dir === 1 ? `◀ Left to ${nextName}` : `Right to ${prevName} ▶`}
+                  {dir === 1 ? "◀ Left card" : "Right card ▶"}
                 </button>
               ))}
             </div>
@@ -451,13 +445,13 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (
           <div className="absolute inset-x-0 z-[3]" style={{ top: HAND_TOP - 22 }}>
             {/* (owner 2026-12-09) a coach tip takes the bubble row's place while it shows */}
-            {coach.tip ? <CoachLine tip={coach.tip} open={coach.open} onTap={coach.tap} onClose={coach.close} />
-              : <ChatBubbles view={view} keys={chats} unread={unreadBy} news={newsBy} onOpen={(k) => openChat(k)} />}
+            {/* (owner 2026-12-10) no chat circles here: every chat opens from the player's seat, which carries its count */}
+            {coach.tip && <CoachLine tip={coach.tip} open={coach.open} onTap={coach.tap} onClose={coach.close} />}
           </div>
         )}
         {!voting && !open && !giving && up.length === 0 && view.phase.kind !== "over" && !panelOn && (() => {
           const note_ = note && t !== null && t < note.until ? note.text
-            : quaking ? `Bhukamp · 1 card goes to ${quakeTo}`
+            : quaking ? `Tap 1 card to pass ${quakeSide} to ${quakeTo}`
             : quakeDone ? (view.phase.kind === "bhukamp" && view.phase.actor !== you ? `Bhukamp · your ${quakeSide} card goes to ${quakeTo}` : "Waiting…")
             : dalPick ? "Tap the card you keep with Dal Badal" : null;
           if (note_) return <p className="pointer-events-none absolute inset-x-0 z-[2] text-center text-[12px] font-semibold text-[#ffe7a6] [text-shadow:0_1px_3px_#000]" style={{ top: HAND_TOP - 22 }}>{note_}</p>;
@@ -478,33 +472,16 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
         {view.phase.kind === "vote" && me?.alive && <VoteSheet view={view} onMove={onMove} tip={coach.tip ? { text: coach.tip.text, why: coach.tip.why, open: coach.open, onTap: coach.tap } : null} />}
         {who !== null && voice && <PlayerSheet key={who} name={view.players[who]?.name ?? ""} muted={voice.muted.includes(who)}
           onMute={(on) => voice.mute(who, on)} onReport={(reason) => voice.report(who, reason)} onClose={() => setWho(null)} />}
-        {box !== null && (() => {
-          const self = box === you, over = view.phase.kind === "over";
-          const canTalk = !over; // (owner 2026-12-07) out players chat and announce too
-          return (
-            <ProfileBox view={view} seat={box} unread={self ? 0 : unread[box] ?? 0} onClose={() => setBox(null)} later={!over && !mayTalk}
-              onChat={self ? null : () => openChat(personKey(box), "chat")}
-              onAnnounce={canTalk && onAnnounce ? () => openChat(self ? SELF : personKey(box), "announce") : null}
-              onGroup={null /* (owner 2026-12-08) groups removed */}
-              onMore={voice && !self && !bots.includes(box) ? () => { setWho(box); setBox(null); } : null} />
-          );
-        })()}
-        {/* ONE CHAT (owner 2026-12-07): WhatsApp style under the shrunk table; folds when a decision for you starts */}
+        {/* A PLAYER'S PAGE (owner 2026-12-10): in the middle of the ring; folds when a decision for you starts */}
         {chatShown && chatWith !== null && (() => {
-          const k = chatWith, p = k === SELF ? you : chatPerson;
-          const living = membersOf(k).filter((x) => x !== you && view.players[x]?.alive);
-          const loud = chatMode === "announce";
-          // (owner 2026-12-07 "out players can chat and speak") nobody is read-only until the game is over
-          const send = !mayTalk ? null : loud ? (onAnnounce && p !== null && view.phase.kind !== "over" ? (x: string) => onAnnounce(p, x) : null)
-            : !onWhisper || view.phase.kind === "over" ? null
-            : p !== null && p !== you ? (x: string) => onWhisper(p, x)
-            : living.length || membersOf(k).length > 1 ? (x: string) => onWhisper(membersOf(k).filter((y) => y !== you), x) : null;
+          const k = chatWith, p = k === SELF ? you : chatPerson ?? you;
           return (
-            <ChatPanel key={`${k}:${chatMode}`} view={view} chat={k} mode={chatMode} top={chatTop} lift={lift} closed={view.phase.kind !== "over" && !mayTalk ? "Talk on your turn" : null} frame={{ left: CHAT.left, width: CHAT.width, height: CHAT.height }}
-              ask={!loud && preset ? (preset === "role" ? "They ask: what is your role?" : "They ask: do you have a Stone?") : null}
-              onSend={send} draft={drafts[`${k}:${chatMode}`] ?? ""} setDraft={(x) => setDrafts((d) => ({ ...d, [`${k}:${chatMode}`]: x }))}
-              onMore={voice && p !== null && p !== you && !bots.includes(p) ? () => { setWho(p); openChat(null); } : null}
-              onGroup={null /* (owner 2026-12-08) groups removed */}
+            <ChatPanel key={k} view={view} chat={k} frame={chatBox}
+              ask={preset ? (preset === "role" ? "They ask: what is your role?" : "They ask: do you have a Stone?") : null}
+              onWhisper={mayTalk && onWhisper && p !== you ? (x) => onWhisper(p, x) : null}
+              onAnnounce={mayTalk && onAnnounce ? (x) => onAnnounce(p, x) : null}
+              draft={drafts[k] ?? ""} setDraft={(x) => setDrafts((d) => ({ ...d, [k]: x }))}
+              onMore={voice && p !== you && !bots.includes(p) ? () => { setWho(p); openChat(null); } : null}
               onClose={() => { if (preset && asked) setSkipped((x) => [...x, asked.n]); openChat(null); }} />
           );
         })()}
@@ -566,7 +543,7 @@ function GiftPanel({ view, picked, setPicked, onMove }: {
           const on = to === p.seat;
           return (
             <button key={p.seat} onClick={() => setPicked([p.seat])} aria-pressed={on}
-              className={`h-11 truncate rounded-xl px-2 font-semibold transition-transform active:scale-95 ${cols === 4 ? "text-[13.5px]" : "text-[15px]"}`}
+              className={`h-11 truncate rounded-xl px-1 font-semibold transition-transform active:scale-95 ${p.name.length > 9 ? (cols === 4 ? "text-[10.5px] tracking-[-.3px]" : "text-[13px]") : cols === 4 ? "text-[13.5px]" : "text-[15px]"}`}
               style={on
                 ? { background: "linear-gradient(#3a2a08, #241804)", color: "#ffe7a6", boxShadow: "inset 0 0 0 2px #f7bb1f, 0 0 14px rgba(247,187,31,.45)" }
                 : { background: "linear-gradient(#0d1f4a, #061538)", color: "#fff", boxShadow: "inset 0 0 0 1px rgba(247,187,31,.5)" }}>

@@ -25,3 +25,20 @@ export function seatSpot(seat: number, you: number, n: number) {
   const a = Math.PI / 2 + (rel * 2 * Math.PI) / n;
   return { x: W / 2 + RX * Math.cos(a), y: CY + RY * Math.sin(a) };
 }
+
+/** THE CHAT in the middle of the ring (owner 2026-12-10 "make it bigger"): the biggest box that fits between the players for
+ *  this table size. It never covers a name; it may cover the top edge of the two cards beside you. */
+export function chatFrame(n: number) {
+  const seats = Array.from({ length: n }, (_, i) => ({ ...seatSpot(i, 0, n), me: i === 0 }));
+  let best = { left: 112, top: 190, width: W - 224, height: 265 }, area = 0;
+  for (let left = 84; left <= 121; left++) {
+    let top = 64, bottom = H;
+    for (const p of seats) {
+      if (p.x + 40 <= left || p.x - 40 >= W - left) continue; // beside the box
+      if (p.y < CY) top = Math.max(top, p.y + 64); else bottom = Math.min(bottom, p.y - 52 + (p.me ? 0 : 36));
+    }
+    const a = (W - 2 * left) * (bottom - top);
+    if (a > area) { area = a; best = { left, top: Math.round(top), width: W - 2 * left, height: Math.round(bottom - top) }; }
+  }
+  return best;
+}

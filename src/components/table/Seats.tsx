@@ -2,34 +2,10 @@
 // name plate (no card count — owner 2026-11-20); whoever is up glows gold. YOUR seat shows your own role card face-up.
 // No piles or Stones are ever shown — the pile passes player to player clockwise and the Stones pass secretly.
 /* eslint-disable @next/next/no-img-element */
-import { CardIcon, ROLE_BACK, roleArt } from "@/components/CardIcon";
-import type { Card } from "@/rules/game";
+import { ROLE_BACK, roleArt } from "@/components/CardIcon";
 import { isThiefRole, type Note } from "./knowledge";
 import { BOX_TOP, W, seatSpot } from "./layout";
-import type { Slot, Slots } from "./WhisperPanel";
-
-/** your own knowledge of their Stone (Talashi, a pass, a Hera Pheri on you) CONFIRMS the Stone slot */
-function withNote(slot: Slot | undefined, note: string | undefined): Slot | undefined {
-  if (!note) return slot;
-  const m = /(Tunga|Bhadra)/g, seen = note.match(m);
-  const now = seen ? seen.join(" + ") : "No Stone";
-  const claim = slot?.now?.replace(/^Took /, "");
-  return { now, sure: true, was: claim && claim !== now ? slot!.now : undefined };
-}
-function SlotRow({ label, slot, bare = false }: { label: string; slot: Slot; bare?: boolean }) {
-  const thief = slot.sure && label === "ROLE" && slot.now!.split("/").some(isThiefRole);
-  return (
-    <div className="flex max-w-full items-center gap-1 leading-[16px]" aria-label={`${label}: ${slot.now ?? "unknown"}${slot.sure ? " (confirmed)" : slot.now ? " (claimed)" : ""}${slot.was ? `, was ${slot.was}` : ""}`}>
-      {!bare && <span className="shrink-0 text-[8.5px] font-bold tracking-[.8px] text-[#ffe7a6] opacity-75 [text-shadow:0_1px_2px_#000]">{label}</span>}
-      {slot.was && <span className="min-w-0 shrink truncate text-[10.5px] font-semibold text-[#ffe7a6] line-through opacity-60 [text-shadow:0_1px_2px_#000]">{slot.was}</span>}
-      {slot.now && (slot.sure ? (
-        <span className="min-w-0 truncate rounded-full px-1.5 text-[11px] font-bold" style={thief ? { background: "#e8434b", color: "#fff" } : { background: "#f7bb1f", color: "#2a1404" }}>✓ {slot.now}</span>
-      ) : (
-        <span className="min-w-0 truncate rounded-full border border-dashed border-[#ffe7a6b0] bg-[#021230eb] px-1.5 text-[11px] font-semibold italic text-[#ffe7a6]">{slot.now}{slot.now.startsWith("Not ") ? "" : "?"}</span>
-      ))}
-    </div>
-  );
-}
+import type { LastMove, Said } from "./live";
 
 /** the centre box (Centre.tsx: 204 wide, ~160 tall from BOX_TOP). A seat beside it gets the strip between the box and
  *  the edge for its chip + tags (width + shift so the strip's middle sits under it); other seats: null */
@@ -41,22 +17,22 @@ function side(x: number, y: number): React.CSSProperties | undefined {
   return { width: b - a, transform: `translateX(${(a + b) / 2 - x}px)` };
 }
 
+/** "thinking…" (~88 wide) slides sideways off the centre box */
+function thinkShift(x: number, y: number): number {
+  if (y - 46 < BOX_TOP || y - 76 > BOX_TOP + 156 || Math.abs(x - W / 2) < 40) return 0;
+  const edge = 104 + 44; // half the box + half the bubble
+  return x < W / 2 ? Math.min(0, W / 2 - edge - x) : Math.max(0, W / 2 + edge - x);
+}
+
+/** a seat near the screen's edge: its words keep clear of the centre box */
+const sideSeat = (x: number) => x < 110 || x > W - 110;
+
 /** the box's two shields (owner 2026-12-08): house = the village, mask = the thieves */
 export const sideBadge = (role: string) => (isThiefRole(role) ? "/art/badges/thieves.webp" : "/art/badges/tunga.webp");
 
-/** (owner 2026-12-09 "see the action taken at a glance, in the profile itself; passed = another colour") */
-export interface Move_ { kind: "pass" | "play" | "hit" | "miss" | "dal"; text: string; card?: Card }
-const CHIP: Record<Move_["kind"], { background: string; color: string; boxShadow: string }> = {
-  pass: { background: "#2b3147f0", color: "#c9cfdf", boxShadow: "inset 0 0 0 1px rgba(201,207,223,.35)" },
-  play: { background: "#2a1d04f0", color: "#f7bb1f", boxShadow: "inset 0 0 0 1px rgba(247,187,31,.75)" },
-  hit: { background: "#0d3a22f0", color: "#7ee0a1", boxShadow: "inset 0 0 0 1px rgba(126,224,161,.8)" },
-  miss: { background: "#4a1414f0", color: "#ff8a7a", boxShadow: "inset 0 0 0 1px rgba(255,138,122,.8)" },
-  dal: { background: "#2d1f4af0", color: "#e6dcff", boxShadow: "inset 0 0 0 1px rgba(203,184,255,.8)" },
-};
-
 export interface SeatInfo { seat: number; name: string; alive: boolean; cards?: number; role?: string | null; hand?: string[] | null }
 
-export function Seats({ clock = null, spot = null, lit = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, thinking = null, saying = {}, bubbles = true, notes = {}, whispering = [], unread = {}, claims = {} }: {
+export function Seats({ clock = null, spot = null, lit = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, thinking = null, saying = {}, notes = {}, whispering = [], unread = {}, live = {} }: {
   players: SeatInfo[]; you: number; myRole: string | null; active: number[];
   /** (owner 2026-12-06) a moment on the table: these seats glow, everyone else dims */
   spot?: number[] | null;
@@ -75,11 +51,9 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
   /** voice: who is talking right now (a green ring, owner 2026-11-21 task "bring back voice") */
   talking?: number[];
   /** (owner 2026-11-21: "I don't know what the bots played, there's no communication") their last move this round */
-  doing?: Record<number, Move_>;
+  doing?: Record<number, LastMove>;
   /** (owner 2026-12-09) whose turn it is and still deciding: a "thinking…" bubble */
   thinking?: number | null;
-  /** (owner 2026-12-09) the words now open in the centre: false = the speaker only lights up, no bubble on the seat */
-  bubbles?: boolean;
   /** what they just said (bots' talk and typed talk), for a few seconds */
   saying?: Record<number, { text: string; key: number }>;
   /** players you muted for yourself (a small slashed speaker) */
@@ -88,12 +62,12 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
   onSeat?: (seat: number) => void;
   /** what only YOU know about them, kept all game (knowledge.ts): role from Kundli / Teer Kaman, cards seen or passed */
   notes?: Record<number, Note>;
-  /** ANNOUNCED (owner 2026-12-07): a role or Stone said out loud about them, with who said it — "Daku · Moon" */
-  claims?: Record<number, Slots>;
+  /** THE LIVE ARGUMENT (owner 2026-12-10, live.ts): what each player said, above the one who said it, until their next turn */
+  live?: Record<number, Said[]>;
   /** they whispered just now (everyone sees THAT, never what) */
   whispering?: number[];
-  /** whispers from them you haven't opened */
-  unread?: Record<number, number>;
+  /** what they said that you haven't opened (whisper = at least one was whispered to you) */
+  unread?: Record<number, { n: number; whisper: boolean }>;
   /** [3.4] open vote: the live count on each player, a red bubble */
   votes?: Record<number, number>;
 }) {
@@ -116,8 +90,8 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
         const ring = (talk ? "0 0 0 5px rgba(126,224,161,.95), 0 0 18px rgba(126,224,161,.7), " : "") + (pick ? "0 0 0 3px #f7bb1f, 0 0 26px rgba(247,187,31,.95)" : turn ? "0 0 0 2.5px #f7bb1f, 0 0 22px rgba(247,187,31,.8)" : me ? "0 0 0 2px #f7bb1f" : "0 0 0 1.5px rgba(247,187,31,.55)");
         return (
           <div key={p.seat} className="absolute z-[2] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
-            onClick={onSeat ? () => onSeat(p.seat) : undefined} role={onSeat ? "button" : undefined} aria-label={onSeat ? `${p.name}: chat or announce` : undefined}
-            style={{ left: x, top: y }}>
+            onClick={onSeat ? () => onSeat(p.seat) : undefined} role={onSeat ? "button" : undefined} aria-label={onSeat ? `${p.name}: whisper or announce` : undefined}
+            style={{ left: x, top: y, zIndex: live[p.seat]?.length ? 4 : undefined }}>
             <div className="relative" style={dim}>
               {/* (owner 2026-12-06) a woven mat on the ground under every player, with its shadow — nobody floats */}
               <span aria-hidden className="pointer-events-none absolute left-1/2 top-[50px] h-[44px] w-[84px] -translate-x-1/2 rounded-[10px]"
@@ -144,11 +118,9 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M4 10v4M9 6v12M14 3v18M19 8v8" /></svg>
                 </span>
               )}
-              {(hush || (unread[p.seat] ?? 0) > 0) && (
-                <span className={`absolute -left-[10px] top-[30px] grid h-[22px] min-w-[22px] place-items-center rounded-full px-1 shadow-[0_0_0_2px_#021230] ${hush ? "tt-pop" : ""}`}
-                  style={{ background: (unread[p.seat] ?? 0) > 0 ? "#f7bb1f" : "#ffe7a6", color: "#2a1404" }} aria-label={(unread[p.seat] ?? 0) > 0 ? `${unread[p.seat]} new from ${p.name}` : `${p.name} is whispering`}>
-                  {(unread[p.seat] ?? 0) > 0 ? <span className="text-[11.5px] font-bold">{unread[p.seat]}</span>
-                    : <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16v11H9l-5 4z" /></svg>}
+              {hush && !unread[p.seat] && (
+                <span className="tt-pop absolute -left-[10px] top-[30px] grid size-[22px] place-items-center rounded-full bg-[#5b3fa0] text-[#f2ecff] shadow-[0_0_0_2px_#021230]" aria-label={`${p.name} is whispering`}>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16v11H9l-5 4z" /></svg>
                 </span>
               )}
               {reveal && (p.hand ?? []).some((c) => c === "TUNGA_STONE" || c === "BHADRA_STONE") && (
@@ -164,29 +136,42 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                   aria-label={`${votes[p.seat]} votes`}>{votes[p.seat]}</span>
               )}
             </div>
-            {thinking === p.seat && !me && !(bubbles && saying[p.seat]) && (
-              <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-[6] -translate-x-1/2" aria-label={`${p.name} is thinking`}>
+            {/* (owner 2026-12-10) said and not read yet: a number above them, never dimmed; tap them to read it */}
+            {unread[p.seat] && !reveal && !live[p.seat]?.length && thinking !== p.seat && (
+              <span key={unread[p.seat].n} className="tt-pop pointer-events-none absolute -top-[13px] left-1/2 z-[5] -ml-[12px] grid h-[24px] w-[24px] place-items-center rounded-full rounded-bl-[5px] text-[12.5px] font-bold shadow-[0_0_0_2px_#021230,0_4px_10px_rgba(0,0,0,.5)]"
+                style={unread[p.seat].whisper ? { background: "#5b3fa0", color: "#f2ecff" } : { background: "#fff7e0", color: "#2a1404" }} aria-label={`${unread[p.seat].n} new from ${p.name}`}>{Math.min(9, unread[p.seat].n)}</span>
+            )}
+            {thinking === p.seat && !me && !live[p.seat]?.length && (
+              <div className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-[6]" style={{ transform: `translateX(calc(-50% + ${thinkShift(x, y)}px))` }} aria-label={`${p.name} is thinking`}>
                 <div className="tt-pop relative flex items-center gap-1 rounded-2xl bg-[#fff7e0] px-2.5 py-1 text-[12.5px] font-semibold italic text-[#5a3a14] shadow-[0_6px_14px_rgba(0,0,0,.55)]">
                   thinking<span className="tt-dots" aria-hidden><i>.</i><i>.</i><i>.</i></span>
-                  <span className="absolute -bottom-[5px] left-[calc(50%-5px)] size-[10px] rotate-45 bg-[#fff7e0]" />
+                  <span className="absolute -bottom-[5px] size-[10px] rotate-45 bg-[#fff7e0]" style={{ left: `calc(50% - ${5 + Math.max(-28, Math.min(28, thinkShift(x, y)))}px)` }} />
                 </div>
               </div>
             )}
-            {bubbles && saying[p.seat] && (
-              // the bubble keeps inside the screen: pinned to the seat's left or right edge near the sides
-              // (owner 2026-12-08) big enough to read at a glance, a tail pointing at the speaker
-              <div className="pointer-events-none absolute bottom-[calc(100%+8px)] z-[6] w-max max-w-[170px]"
-                style={x > W - 110 ? { right: -8 } : x < 110 ? { left: -8 } : { left: "50%", transform: "translateX(-50%)" }}>
-                <div key={saying[p.seat].key} className="tt-pop relative rounded-2xl bg-[#fff7e0] px-3 py-1.5 text-center text-[15px] font-semibold leading-tight text-[#2a1404] shadow-[0_6px_14px_rgba(0,0,0,.55)]">
-                  {saying[p.seat].text}
-                  <span className="absolute -bottom-[5px] size-[11px] rotate-45 bg-[#fff7e0]" style={x > W - 110 ? { right: 30 } : x < 110 ? { left: 30 } : { left: "calc(50% - 5px)" }} />
+            {/* your own words: one line, only while just said (you know what you said); the others keep theirs till their turn */}
+            {live[p.seat]?.length > 0 && (!me || saying[p.seat]) && (() => {
+              // above the speaker, always inside the screen and clear of the centre box; just said = bright, older = softer
+              const count = total ?? players.length;
+              // words at the height of the centre box go in the strip beside it, never over it
+              const beside = !me && y - 46 > BOX_TOP && y - 100 < BOX_TOP + 156;
+              const w = me ? 204 : sideSeat(x) || count > 8 || beside ? 110 : 190;
+              // the top left seat keeps clear of the settings button
+              const cx = beside ? (x < W / 2 ? 4 + w / 2 : W - 4 - w / 2) : Math.max((!me && y < 190 && x < 130 ? 64 : 4) + w / 2, Math.min(W - 4 - w / 2, x));
+              return (
+                <div className="pointer-events-none absolute bottom-[calc(100%+6px)] flex justify-center" style={{ width: w, left: `calc(50% + ${cx - x}px)`, transform: "translateX(-50%)" }}>
+                  <div key={live[p.seat].at(-1)!.n} className="tt-pop max-w-full rounded-[12px] bg-[#fff7e0] px-2 py-[3px] [overflow-wrap:anywhere] text-center text-[12px] font-semibold leading-[14.5px] text-[#2a1404] shadow-[0_6px_14px_rgba(0,0,0,.55)]"
+                    style={{ opacity: saying[p.seat] ? 1 : 0.9, minWidth: Math.min(w, 2 * Math.abs(cx - x) + 28) }} aria-label={`${p.name} says: ${live[p.seat].map((l) => l.text).join(". ")}`}>
+                    {live[p.seat].map((l) => <p key={l.text} className={me ? "truncate" : y < 120 ? "line-clamp-2 text-balance" : "line-clamp-3 text-balance [&+p]:mt-[3px]"}>{l.text}</p>)}
+                  </div>
+                  <span className="absolute -bottom-[4px] size-[9px] rotate-45 bg-[#fff7e0]" style={{ left: Math.max(8, Math.min(w - 17, w / 2 + (x - cx) - 4)) }} />
                 </div>
-              </div>
-            )}
+              );
+            })()}
             <div className="relative -mt-1.5" style={dim}>
-              <div className="max-w-[112px] truncate whitespace-nowrap rounded-full bg-[#021230f0] px-3 py-[3px] text-[12.5px] font-semibold"
+              <div className={`max-w-[112px] truncate whitespace-nowrap rounded-full bg-[#021230f0] py-[3px] font-semibold ${p.name.length > 9 ? "px-2 text-[11.5px]" : "px-3 text-[12.5px]"}`}
                 style={{ color: me ? "#f7bb1f" : turn ? "#ffe7a6" : "#fff", boxShadow: `inset 0 0 0 ${me || turn ? 1.5 : 1}px rgba(247,187,31,${me || turn ? 1 : 0.55})` }}>
-                {me ? `${p.name} · you` : p.name}
+                {me && p.name.length < 8 ? `${p.name} · you` : p.name}
               </div>
               {(me ? myRole : reveal ? p.role : null) && (
                 // (owner 2026-12-08, box art) your side as the box's shield on YOUR name tag all game (only your phone knows
@@ -199,25 +184,10 @@ export function Seats({ clock = null, spot = null, lit = null, players, you, myR
                 in the strip between the box and the screen edge; wraps instead of crossing the box */}
             <div className="flex flex-col items-center" style={side(x, y)}>
             {doing[p.seat] && !me && (
-              <div className="tt-pop mt-[3px] flex max-w-[min(150px,100%)] items-center gap-1 rounded-full py-[2px] pl-[3px] pr-2 text-[12px] font-bold leading-[16px] shadow-[0_2px_6px_rgba(0,0,0,.65)]"
-                style={{ ...CHIP[doing[p.seat].kind], opacity: p.alive ? 1 : 0.7, translate: side(x, y) ? undefined : `${x < 79 ? 79 - x : x > W - 79 ? W - 79 - x : 0}px 0` }} key={doing[p.seat].text} aria-label={`${p.name}: ${doing[p.seat].kind === "pass" ? `passed ${doing[p.seat].text} cards` : doing[p.seat].text}`}>
-                {doing[p.seat].card ? <CardIcon c={doing[p.seat].card!} className="size-[16px] shrink-0" />
-                  : <span className="grid size-[16px] shrink-0 place-items-center text-[11px]" aria-hidden>{doing[p.seat].kind === "pass" ? "⏭" : ""}</span>}
-                <span className="truncate">{doing[p.seat].text}</span>
-              </div>
+              // (owner 2026-12-10) the last move in full words, never cut off, no box: gold = a card, grey = passed
+              <p key={doing[p.seat].text} className="tt-pop mt-[2px] w-max text-balance text-center text-[12px] [overflow-wrap:anywhere] font-semibold leading-[14px] [text-shadow:0_1px_3px_#000,0_0_6px_#000]"
+                style={{ maxWidth: (total ?? players.length) > 8 ? 84 : 108, color: doing[p.seat].passed ? "#c9cfdf" : "#f7bb1f", opacity: p.alive ? 1 : 0.7 }}>{doing[p.seat].text}</p>
             )}
-            {/* (owner 2026-12-10) THE 3-SLOT SEAT: slot 1 = the chip above; slot 2 = ROLE, slot 3 = STONE — newest only,
-                the one it replaced struck through when they clash; solid = confirmed, dashed = a claim */}
-            {(() => {
-              const sl = claims[p.seat] ?? {};
-              // a role you have SEEN (Kundli / hit) is the open card itself: no role slot
-              const role = !me && notes[p.seat]?.role ? undefined : sl.role;
-              const stone = !me ? withNote(sl.stone, notes[p.seat]?.cards) : sl.stone;
-              if (!role && !stone) return null;
-              const rows = [role && <SlotRow key="r" label="ROLE" slot={role} bare={me} />, stone && <SlotRow key="s" label="STONE" slot={stone} bare={me} />];
-              // your own seat: left of your card (below it is the bubble row, right of it the clock)
-              return me ? <div className="absolute right-[calc(50%+38px)] -top-[10px] z-[4] flex w-max max-w-[84px] flex-col items-end gap-[3px]">{rows}</div> : <div className="mt-0.5 flex max-w-full flex-col items-center gap-[2px]">{rows}</div>;
-            })()}
             </div>
 
           </div>

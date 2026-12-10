@@ -20,7 +20,7 @@ const CARDS: { c: Card; text: React.ReactNode }[] = [
   { c: "HERA_PHERI", text: "Steal both cards of any player. They draw 2." },
   { c: "KUNDLI", text: "You and another player secretly see each other's role." },
   { c: "FAISLA", text: "Everyone votes. The player with the most votes is out. A tie: nobody is out." },
-  { c: "BHUKAMP", text: "Everyone passes one card, any card, even a Stone, to the next player." },
+  { c: "BHUKAMP", text: "Choose left or right. Everyone passes their left card left, or their right card right. You pass any one of your cards the same way, even a Stone." },
   { c: "TEER_KAMAN", text: "Name a player's exact role out loud (2 guesses at 7 or more players). Only you see their card. Right: they are out. Wrong: you are out." },
 ];
 

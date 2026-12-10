@@ -83,6 +83,6 @@ export function coachTip(v: TableView, plan: boolean): Tip | null {
     return null;
   }
   // ---- someone else's moment: a lie you can see
-  if (plan && liar !== undefined && !thief) return { key: `liar:${liar}`, kind: "plan", text: `${nm(v, liar)}: "Took" a Stone, then "No Stone".`, why: "Both tags are on their seat. Remember it for the vote." };
+  if (plan && liar !== undefined && !thief) return { key: `liar:${liar}`, kind: "plan", text: `${nm(v, liar)}: "Took" a Stone, then "No Stone".`, why: "Tap them to see both in their chat. Remember it for the vote." };
   return null;
 }

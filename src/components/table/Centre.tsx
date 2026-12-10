@@ -2,6 +2,7 @@
 // Never the draw deck or the pile.
 import type { TableView } from "@/server/game";
 import { BOX_TOP, HAND_TOP, W } from "./layout";
+import { Fit } from "./Fit";
 import { CARD } from "@/lib/cards";
 import type { Card } from "@/rules/game";
 
@@ -21,9 +22,9 @@ export function Said({ e, names }: { e: Ev; names: string[] }) {
     return (
       <span className="flex flex-col items-center leading-[18px]">
         <span>{who} {gold("TEER KAMAN")} on {on}</span>
-        <span className="text-[12.5px] text-white/85">called {(d.roles ?? []).join(" / ").toUpperCase()} ·{" "}
-          <b style={{ color: d.hit ? "#7ee0a1" : "#ff8a7a" }}>{d.hit ? "✓ HIT" : "✗ MISS"}</b></span>
-        <span className="text-[12.5px] text-white/85">{d.hit ? on : who} is out</span>
+        {/* (owner 2026-12-10) the role(s) named, big; then only HIT or MISS. With 2 named, which one stays with the shooter */}
+        <span className="text-[14px] font-bold tracking-[.4px] text-[#ffe7a6]">{(d.roles ?? []).map((x, i) => <span key={x}>{i > 0 && <span className="text-[12px] font-semibold text-white/70"> or </span>}{x.toUpperCase()}</span>)}</span>
+        <span className="text-[12.5px] text-white/85"><b style={{ color: d.hit ? "#7ee0a1" : "#ff8a7a" }}>{d.hit ? "HIT" : "MISS"}</b> · {d.hit ? on : who} is out</span>
       </span>
     );
   }
@@ -80,7 +81,7 @@ export function next(v: View): { big: string; hint?: string; mine: boolean } {
     case "turn": return ph.seat === v.you ? { big: "YOUR TURN", mine: true } : { big: `${nm(ph.seat)}'S TURN`, mine: false };
     case "pass": return ph.seat === v.you ? { big: "PASS 3 CARDS", mine: true } : { big: `${nm(ph.seat)} IS PASSING 3`, mine: false };
     case "vote": return { big: ph.final ? "FINAL VOTE" : "FAISLA · VOTE NOW", hint: `${Object.keys(ph.ballots).length} of ${living} voted`, mine: false };
-    case "bhukamp": return ph.actor === v.you ? { big: "PICK 1 CARD TO PASS", hint: `everyone's ${ph.dir === -1 ? "right" : "left"} card goes ${ph.dir === -1 ? "right" : "left"}`, mine: true }
+    case "bhukamp": return ph.actor === v.you ? { big: `PASS 1 CARD ${ph.dir === -1 ? "RIGHT" : "LEFT"}`, hint: "Which of your cards?", mine: true } // (owner 2026-12-10) step 2 asks
       : { big: `${nm(ph.actor)} PICKS A CARD`, hint: `everyone's ${ph.dir === -1 ? "right" : "left"} card goes ${ph.dir === -1 ? "right" : "left"}`, mine: false };
     case "aim": return ph.shooter === v.you ? { big: "YOU ARE AIMING", mine: true } : { big: `${nm(ph.shooter)} IS AIMING`, mine: false };
     case "gift": return ph.seat === v.you ? { big: "GIVE YOUR VOTE", mine: true } : { big: `${nm(ph.seat)} GIVES A VOTE`, mine: false };
@@ -125,23 +126,24 @@ function WordsLine({ w }: { w: Words }) {
     : { background: "rgba(2,18,48,.92)", color: "#ffe7a6cc", boxShadow: "inset 0 0 0 1px rgba(247,187,31,.45)" };
   return (
     <div className="pointer-events-none absolute z-[3] flex w-[260px] -translate-x-1/2 justify-center" style={{ left: W / 2, bottom: HAND_TOP - BOX_TOP + 8 }}>
-      <p key={w.key} className="tt-pop relative line-clamp-3 rounded-2xl px-3 py-1.5 text-center text-[14.5px] font-semibold leading-snug shadow-[0_8px_18px_rgba(0,0,0,.6)]" style={style}>
-        {w.kind === "seen" ? <span className="italic">{w.text}</span>
-          : <><b className={w.kind === "say" ? "text-[#8a4a08]" : "text-[#cbb8ff]"}>{w.who}{w.kind === "whisper" ? " whispers to you" : ""}:</b> {w.text}</>}
+      <p key={w.key} className="tt-pop relative max-w-full rounded-2xl [overflow-wrap:anywhere] px-3 py-1.5 text-center text-[14.5px] font-semibold leading-snug shadow-[0_8px_18px_rgba(0,0,0,.6)]" style={style}>
+        {w.kind === "seen" ? <span className="line-clamp-3 italic">{w.text}</span>
+          : <span className="line-clamp-3"><b className={w.kind === "say" ? "text-[#8a4a08]" : "text-[#cbb8ff]"}>{w.who}{w.kind === "whisper" ? " whispers to you" : ""}:</b> {w.text}</span>}
         <span className="absolute -bottom-[5px] left-[calc(50%-5px)] size-[10px] rotate-45" style={{ background: style.background }} />
       </p>
     </div>
   );
 }
 
-export function Centre({ view, onRoles, now = null, words = null }: { view: View; onRoles?: () => void; now?: number | null; words?: Words | null }) {
+/** (owner 2026-12-10) Bhukamp step 1: the box ASKS what you want from everyone, before the side buttons */
+export const ASK_SIDE = { big: "LEFT OR RIGHT?", hint: "What must everyone pass?", mine: true };
+
+export function Centre({ view, onRoles, now = null, words = null, askSide = false }: { view: View; onRoles?: () => void; now?: number | null; words?: Words | null; askSide?: boolean }) {
   if (now !== null) for (const e of view.events) if (BIG.has(e.type) && !SEEN.has(e.n)) SEEN.set(e.n, now);
   if (view.phase.kind === "over") return <EndCentre view={view} />;
   const names = view.players.map((p) => p.name);
   const last = headline(view.events, now);
-  const n = next(view);
-  // long names shrink so the line never wraps (names max 12 + "'S TURN")
-  const size = n.big.length > 17 ? "text-[13px]" : n.big.length > 13 ? "text-[15px]" : "text-[17px]";
+  const n: ReturnType<typeof next> = askSide ? ASK_SIDE : next(view);
   return (
     <>
     {words && <WordsLine w={words} />}
@@ -157,19 +159,19 @@ export function Centre({ view, onRoles, now = null, words = null }: { view: View
         <span>ROUND {view.round}/{view.rounds}</span>
         <span className="rounded-full px-2 py-[1px] text-[10.5px] tracking-[1px] text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.7)]" aria-label="Roles in play">ROLES</span>
       </p>
-      {/* what just happened: two lines at most, so the box keeps its size */}
-      <p key={last?.n ?? -1} className="tt-pop mt-1.5 line-clamp-3 flex min-h-[58px] items-center justify-center text-[14px] font-semibold leading-[19px] text-white">
-        {last ? <span><Said e={last} names={names} /></span> : <span className="text-white/60">The game begins</span>}
-      </p>
-      <div className="my-1.5 flex items-center gap-1.5" aria-hidden>
+      {/* what just happened: takes the room that is left and always fits it (Fit.tsx), so the box keeps its size */}
+      <div key={last?.n ?? -1} className="tt-pop mt-1 flex min-h-0 flex-1 text-[14px] font-semibold leading-[19px] text-white">
+        <Fit id={`${last?.n ?? -1}|${n.hint ?? ""}`} className="flex-1">{last ? <Said e={last} names={names} /> : <span className="text-white/60">The game begins</span>}</Fit>
+      </div>
+      <div className="my-1 flex shrink-0 items-center gap-1.5" aria-hidden>
         <span className="h-px flex-1 bg-[#f7bb1f66]" /><span className="size-1.5 rotate-45 bg-[#f7bb1f]" /><span className="h-px flex-1 bg-[#f7bb1f66]" />
       </div>
       {/* who we wait on now: the biggest thing in the box */}
-      <p key={n.big} className={`tt-pop whitespace-nowrap font-[family-name:var(--font-cinzel)] ${size} font-bold leading-tight tracking-[1px] text-[#f7bb1f]`}
+      <div key={n.big} className="tt-pop shrink-0 font-[family-name:var(--font-cinzel)] text-[17px] font-bold leading-[22px] tracking-[1px] text-[#f7bb1f]"
         style={n.mine ? { textShadow: "0 0 10px rgba(247,187,31,.75), 0 0 2px rgba(247,187,31,.9)" } : undefined}>
-        {n.big}
-      </p>
-      {n.hint && <p className="mt-0.5 text-[11px] leading-tight text-[#ffe7a6cc]">{n.hint}</p>}
+        <Fit id={n.big} line className="h-[26px]">{n.big}</Fit>
+      </div>
+      {n.hint && <div className="shrink-0 text-[11px] leading-[14px] text-[#ffe7a6cc]"><Fit id={n.hint} line className="h-[15px]">{n.hint}</Fit></div>}
     </div>
     </>
   );

@@ -13,7 +13,7 @@ export const LINE: Record<Card, string> = {
   TALASHI: "Secretly see their cards",
   KUNDLI: "See each other's role",
   HERA_PHERI: "Steal both their cards",
-  BHUKAMP: "Everyone passes 1 left, 1 right",
+  BHUKAMP: "You say left or right, everyone passes that card",
   TEER_KAMAN: "Name their role — hit and they're out",
   DAL_BADAL: "Thieves only: show your role, swap roles",
   BHADRA_STONE: "Can be passed, never played",

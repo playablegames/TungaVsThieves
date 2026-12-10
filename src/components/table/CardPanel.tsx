@@ -102,7 +102,7 @@ export function CardPanel({ card, view, myTurn, thief, shooting, picked, setPick
         <div className="absolute inset-x-4 top-[40px] grid gap-1.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {options.map((o) => (
             <button key={o.key} onClick={o.tap} aria-pressed={o.on}
-              className={`h-10 truncate rounded-xl px-2 font-semibold transition-transform active:scale-95 ${cols === 4 ? "text-[13.5px]" : "text-[15px]"}`}
+              className={`h-10 truncate rounded-xl px-1 font-semibold transition-transform active:scale-95 ${o.label.length > 9 ? (cols === 4 ? "text-[11.5px]" : "text-[13px]") : cols === 4 ? "text-[13.5px]" : "text-[15px]"}`}
               style={btn(o.on)}>
               {o.label}
             </button>

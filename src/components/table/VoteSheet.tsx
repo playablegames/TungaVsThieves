@@ -57,7 +57,7 @@ export function VoteSheet({ view, onMove, tip = null }: {
           return (
             <button key={p.seat} onClick={() => cast(p.seat)} aria-pressed={on}
               aria-label={`${p.name}, ${n} vote${n === 1 ? "" : "s"}${on ? ", your vote" : ""}${voted ? ", has voted" : ""}`}
-              className="relative flex h-10 items-center justify-center gap-1 rounded-xl px-1.5 text-[13.5px] font-semibold transition-transform active:scale-95"
+              className={`relative flex h-10 items-center justify-center gap-0.5 rounded-xl px-1 font-semibold transition-transform active:scale-95 ${p.name.length > 9 && others.length > 8 ? "text-[11px]" : p.name.length > 9 ? "text-[12.5px]" : "text-[13.5px]"}`}
               style={on
                 ? { background: "linear-gradient(#3a2a08, #241804)", color: "#ffe7a6", boxShadow: "inset 0 0 0 2px #f7bb1f, 0 0 16px rgba(247,187,31,.45)" }
                 : { background: "linear-gradient(#0d1f4a, #061538)", color: "#fff", boxShadow: "inset 0 0 0 1px rgba(247,187,31,.5)" }}>
@@ -88,7 +88,7 @@ export function VoteSheet({ view, onMove, tip = null }: {
           <span className="text-[12.5px] font-semibold text-[#ffe7a6]">💡 {tip.text}</span>
           <span className="block text-[11.5px] text-[#ffe7a6b0]">{tip.open ? tip.why : "tap · why"}</span>
         </button>
-      ) : <p className="mt-auto text-center text-[12px] text-[#ffe7a699]">{mine === undefined ? "Tap a player to vote · tap a seat above to announce" : "Tap another player to change your vote"}</p>}
+      ) : <p className="mt-auto text-center text-[12px] text-[#ffe7a699]">{mine === undefined ? "Tap a player to vote · tap a seat above to talk" : "Tap another player to change your vote"}</p>}
     </div>
   );
 }

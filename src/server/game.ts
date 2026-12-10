@@ -581,7 +581,7 @@ const lastChat = new Map<string, number>();
 export async function chat(code: string, token: string | null, text: unknown) {
   const row = await load(code);
   const at = seatOf(row, token);
-  const t = cleanText(text); // (owner 2026-12-05) text only, 80 letters
+  const t = cleanText(text); // (owner 2026-12-05) text only, 200 letters
   if (!t) throw new HttpError(400, "Empty message");
   const key = `${row.code}:${at}`, now = Date.now();
   if (now - (lastChat.get(key) ?? 0) < chatLimit.gapMs) throw new HttpError(429, "Slow down — one message every 2 seconds");
@@ -640,7 +640,7 @@ export async function announce(code: string, token: string | null, about: unknow
  *  (owner 2026-12-03) Online, whisper to ANY player, not only the one beside you ("in real game I agree but not here"),
  *  and to bots too: the words are read by src/rules/words.ts and the bot hears them as `talks`. */
 export async function whisper(code: string, token: string | null, to: unknown, text: unknown) {
-  const t = cleanText(text); // (owner 2026-12-05) text only, 80 letters
+  const t = cleanText(text); // (owner 2026-12-05) text only, 200 letters
   if (!t) throw new HttpError(400, "Empty message");
   await mutate(code, (row) => {
     const s = row.state;

@@ -4,14 +4,12 @@
 // what they announced, what they whispered to you, and what only you saw about them (your Kundli, Talashi, ...). So you
 // can check a claim against what they said. No times, no emoji, no quick buttons: type, or fill the box from the two
 // dropdowns ("Raju is [role]", "has [Stone]").
-//   · the dropdowns are in Announce only (owner 2026-12-07: a private chat talks TO them)
-//   · tap a seat → Chat (only they read it) or Announce (everyone reads it, in their chat with that player)
-//   · your own seat → Announce (about you) or Group
-//   · the table stays on top, shrunk in place (Table.tsx); the keyboard never pushes the chat into the table
+//   · (owner 2026-12-10) tap a seat -> their page opens at once; type first, then 2 buttons say who hears it:
+//     WHISPER (purple, only they read it) or ANNOUNCE (cream, everyone, above your head). Your own seat: Announce only
+//   · it sits in the middle of the ring (layout.ts chatFrame); the keyboard never covers it
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { play } from "@/lib/sfx";
 import { CHAT_MAX, typingText } from "@/lib/chatText";
-import { seatColour } from "@/lib/seats";
 import type { Talk } from "@/rules/game";
 import type { TableView } from "@/server/game";
 import { H } from "./layout";
@@ -128,7 +126,7 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
   const said = new Set<string>();
   let round = 1, seenRound = false;
   const add = (l: Omit<Line, "key" | "round">) => {
-    if (l.kind !== "move") { const k = `${l.from}|${l.text.toLowerCase()}`; if (said.has(k)) return; said.add(k); }
+    if (l.kind !== "move") { const k = `${l.kind}|${l.from}|${l.text.toLowerCase()}`; if (said.has(k)) return; said.add(k); }
     out.push({ ...l, key, round });
   };
   for (const e of view.events) {
@@ -148,7 +146,7 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
       }
     }
     if (e.type === "whisper" && key !== SELF && keyOf(e, you) === key)
-      add({ n: e.n, from: d.seat!, lead: d.seat === you ? "You say:" : `${Name(d.seat!)} says:`, text: noBot(e.msg), kind: "talk", ask: d.talk?.t === "ask" ? d.talk : undefined });
+      add({ n: e.n, from: d.seat!, lead: d.seat === you ? "You whisper:" : `${Name(d.seat!)} whispers:`, text: noBot(e.msg), kind: "talk", ask: d.talk?.t === "ask" ? d.talk : undefined });
   }
   return out;
 }
@@ -249,6 +247,9 @@ export function seatClaims(view: TableView): Record<number, Slots> {
     // (owner 2026-12-09) a Teer Kaman result stays on the target: HIT = confirmed ("="), MISS = "Not X"
     if (e.type === "teer_kaman" && typeof (d as { target?: number }).target === "number" && Array.isArray((d as { roles?: string[] }).roles)) {
       const x = d as { target: number; roles: string[]; hit?: boolean };
+      // (owner 2026-12-10 "a hit must only confirm if only one guess was there") 2 roles named: the table learns only HIT or
+      // MISS (the centre says it). No tag; which role it was is the shooter's word, an Announce like any other claim
+      if (x.roles.length > 1) continue;
       put(x.target, "role", x.hit ? `=${x.roles.join("/")}` : `${NOT}${x.roles.join("/")}`);
       continue;
     }
@@ -334,141 +335,99 @@ export function initials(names: string[], seat: number): string {
   return clash ? me.replace(/\s+/g, "").slice(0, 2) : me.slice(0, 1);
 }
 
-/** THE BUBBLES (owner 2026-12-07: big, one letter): one per private or group chat, newest first */
-export function ChatBubbles({ view, keys, unread, news, onOpen }: {
-  view: TableView; keys: ChatKey[]; unread: Record<ChatKey, number>; news?: Set<ChatKey>; onOpen: (k: ChatKey) => void;
-}) {
-  if (!keys.length) return null;
-  const names = view.players.map((p) => p.name);
-  return (
-    <div className="no-scrollbar flex gap-2.5 overflow-x-auto px-3 pb-1 pt-1" role="toolbar" aria-label="Chats">
-      {keys.map((k) => {
-        const p = personOf(k);
-        const label = p !== null ? initials(names, p) : membersOf(k).filter((s) => s !== view.you).slice(0, 3).map((s) => initials(names, s)[0]).join("");
-        const dim = p !== null && !view.players[p]?.alive;
-        return (
-          <button key={k} onClick={() => { play("tap"); onOpen(k); }} aria-label={`${chatTitle(view, k)}${unread[k] ? `, ${unread[k]} new` : ""}`}
-            className="relative grid size-[52px] shrink-0 place-items-center rounded-full font-[family-name:var(--font-cinzel)] font-black text-[#ffe7a6] shadow-[inset_0_0_0_2px_rgba(247,187,31,.75),0_4px_10px_rgba(0,0,0,.5)] transition-transform active:scale-95"
-            style={{ background: p === null ? "linear-gradient(#3a2a08, #241804)" : "linear-gradient(#0d1f4a, #061538)", opacity: dim ? 0.55 : 1 }}>
-            <span className={label.length > 1 ? "text-[17px]" : "text-[24px]"}>{label}</span>
-            {(unread[k] ?? 0) > 0 && <span className="absolute -right-1 -top-1 grid h-[20px] min-w-[20px] place-items-center rounded-full bg-[#e8434b] px-1 font-[family-name:var(--font-poppins)] text-[11.5px] font-bold leading-none text-white shadow-[0_0_0_2px_#061538]">{unread[k]}</span>}
-            {/* (owner 2026-12-09) gold dot = new updates on this person, no number */}
-            {!(unread[k] ?? 0) && news?.has(k) && <span aria-hidden className="absolute right-0 top-0 size-[12px] rounded-full bg-[#f7bb1f] shadow-[0_0_0_2px_#061538]" />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** ONE CHAT, WhatsApp style. `top` = where the shrunk table ends; `lift` = the keyboard */
-export function ChatPanel({ view, chat, mode, top, lift, frame = null, closed = null, onSend, onClose, onMore = null, onGroup = null, ask = null, draft, setDraft }: {
-  view: TableView; chat: ChatKey; mode: "chat" | "announce"; top: number; lift: number;
-  /** (owner 2026-12-09) the chat sits in the centre of the round table, in this box (no frame: full width from `top`) */
-  frame?: { left: number; width: number; height: number } | null;
-  /** why you can't send now (owner 2026-12-09: "Talk on your turn") */
-  closed?: string | null;
-  /** null = you can't send here (out of the game, or they are) */
-  onSend: ((text: string) => Promise<boolean>) | null;
+/** A PLAYER'S PAGE (owner 2026-12-10): what happened and what was said, one text box, two buttons */
+export function ChatPanel({ view, chat, frame, onWhisper, onAnnounce, onClose, onMore = null, ask = null, draft, setDraft }: {
+  view: TableView; chat: ChatKey;
+  frame: { left: number; top: number; width: number; height: number };
+  /** null = not possible here (your own page has no whisper; the game is over) */
+  onWhisper: ((text: string) => Promise<boolean>) | null;
+  onAnnounce: ((text: string) => Promise<boolean>) | null;
   onClose: () => void;
   onMore?: (() => void) | null;
-  onGroup?: (() => void) | null;
   ask?: string | null;
   draft: string; setDraft: (t: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  /** (owner 2026-12-10 "that dropdown is bigger than the chat itself") Role / Stone: one line of choices over the text box */
+  const [pick, setPick] = useState<"role" | "stone" | null>(null);
   const you = view.you;
-  const person = chat === SELF ? you : personOf(chat);
-  const group = chat.startsWith("g:");
+  const person = chat === SELF ? you : personOf(chat) ?? you;
+  const self = person === you;
   const lines = chatLines(view, chat);
-  const aboutYou = new Set(view.events.filter((e) => forYou(e, you)).map((e) => e.n));
   const box = useRef<HTMLDivElement>(null);
   const last = lines.at(-1)?.n ?? -1;
-  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [last, lift, top]);
-  const loud = mode === "announce";
+  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [last, frame.height]);
   const title = chatTitle(view, chat);
-  const hint = !onSend ? closed ?? "Out of the game — read only" : loud ? "Tell everyone…" : group ? "Message the group" : frame ? `To ${title}…` : `Message ${title}…`;
-  const typing = lift > 0;
+  const open = Boolean(onWhisper || onAnnounce);
+  const hint = open ? "Type here…" : "The game is over";
   const roles = [...new Set(view.rolesInPlay)];
-  const self = person === you;
-  const isWord = self ? "I am" : `${short(view, person ?? you)} is`;
-  const hasWord = self ? "I have" : `${short(view, person ?? you)} has`;
+  const isWord = self ? "I am" : `${title} is`;
+  const hasWord = self ? "I have" : `${title} has`;
   // (owner 2026-12-09 "I claimed Baba…") the two dropdowns ADD UP: a role sentence and a Stone sentence, each replacing
-  // only its own kind — before, picking a Stone wiped the role
+  // only its own kind
   const claim = (lead: string, sentence: string) => {
     const parts = draft.split(/\.\s*/).map((x) => x.trim()).filter((x) => x && !x.startsWith(`${lead} `));
-    const all = [...parts, sentence];
-    setDraft(all.sort((a, b) => Number(b.startsWith(`${isWord} `)) - Number(a.startsWith(`${isWord} `))).join(". "));
+    setDraft([...parts, sentence].sort((a, b) => Number(b.startsWith(`${isWord} `)) - Number(a.startsWith(`${isWord} `))).join(". "));
   };
-
-  async function send() {
+  async function send(how: ((text: string) => Promise<boolean>) | null) {
     const t = draft.trim();
-    if (!t || busy || !onSend) return;
+    if (!t || busy || !how) return;
     play("tap"); setBusy(true);
-    const ok = await onSend(t);
+    const ok = await how(t);
     setBusy(false);
     if (ok) setDraft("");
   }
-
-  const select = "h-9 min-w-0 flex-1 rounded-full bg-[#0a1838] px-3 text-[14px] text-[#ffe7a6] outline-none shadow-[inset_0_0_0_1px_rgba(247,187,31,.45)]";
+  const chip = `h-7 shrink-0 rounded-full px-2.5 text-[12.5px] font-semibold text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.5)] ${press}`;
+  const sendBtn = `h-[36px] min-w-0 flex-1 rounded-full text-[14px] font-bold ${press}`;
   return (
-    <div role="dialog" aria-label={title} className={`tt-fade absolute z-[12] flex flex-col ${frame ? "overflow-hidden rounded-[14px]" : "inset-x-0"}`}
-      style={frame ? { top, left: frame.left, width: frame.width, height: frame.height, background: "linear-gradient(rgba(12,44,107,.96), rgba(2,18,48,.97))", boxShadow: "inset 0 0 0 1px rgba(247,187,31,.6), 0 12px 28px rgba(0,0,0,.6)" }
-        : { top, bottom: lift, background: "rgba(4,10,28,.9)", boxShadow: "0 -1px 0 rgba(247,187,31,.6)" }}>
-      {/* (owner 2026-12-07) a NOTEBOOK on this player, not WhatsApp: the name, then plain lines */}
-      <div className={`flex shrink-0 items-center gap-2 border-b border-[#f7bb1f33] ${frame ? "h-[38px] px-2.5" : "h-[48px] px-3"}`}>
-        <p className={`min-w-0 flex-1 truncate font-[family-name:var(--font-cinzel)] ${frame ? "text-[14px]" : "text-[17px]"} font-bold tracking-[1.5px]`} style={{ color: person !== null && !self ? seatColour(person).hex : "#f7bb1f" }}>
-          {title.toUpperCase()}{loud && <span className="ml-1.5 font-[family-name:var(--font-poppins)] text-[12px] font-semibold tracking-normal text-[#ffe7a6b3]">· to everyone</span>}
-        </p>
-        {onGroup && <button onClick={() => { play("tap"); onGroup(); }} className={`h-8 shrink-0 rounded-full px-3 text-[12.5px] font-semibold text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.45)] ${press}`}>+ Group</button>}
+    <div role="dialog" aria-label={title} className="tt-fade absolute z-[12] flex flex-col overflow-hidden rounded-[18px]"
+      style={{ ...frame, background: "linear-gradient(rgba(12,40,98,.98), rgba(2,16,44,.985))", boxShadow: "inset 0 0 0 1.5px rgba(247,187,31,.7), 0 18px 40px rgba(0,0,0,.65)" }}>
+      <div className="flex h-[36px] shrink-0 items-center gap-1.5 pl-3.5 pr-1">
+        <p className="min-w-0 flex-1 truncate font-[family-name:var(--font-cinzel)] text-[16px] font-bold tracking-[1.5px] text-[#f7bb1f]">{title.toUpperCase()}</p>
         {onMore && <button onClick={() => { play("tap"); onMore(); }} className="h-8 shrink-0 px-1 text-[11.5px] text-[#ffe7a68c] active:underline">Report</button>}
-        <X onClose={onClose} />
+        <button onClick={() => { play("tap"); onClose(); }} aria-label="Close" className={`grid size-9 shrink-0 place-items-center text-[#f7bb1f] ${press}`}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 5l14 14M19 5L5 19" /></svg>
+        </button>
       </div>
-      <div ref={box} className={`flex min-h-0 flex-1 flex-col overflow-y-auto ${frame ? "gap-[4px] px-2.5 py-1.5" : "gap-[7px] px-3.5 py-2.5"}`}>
+      <div className="mx-3.5 h-px shrink-0 bg-gradient-to-r from-transparent via-[#f7bb1f80] to-transparent" aria-hidden />
+      <div ref={box} className="flex min-h-0 flex-1 flex-col gap-[5px] overflow-y-auto px-3.5 py-2 [overflow-wrap:anywhere] [scrollbar-width:none]">
         {lines.length === 0 && <p className="m-auto text-[13px] text-[#ffe7a680]">Nothing yet</p>}
         {lines.map((l, i) => (
           <div key={l.n}>
-            {/* (owner 2026-12-08) the round as a small header, once */}
-            {(i === 0 || lines[i - 1].round !== l.round) && <p className="mb-1 mt-1.5 text-center text-[12px] font-semibold tracking-[2px] text-white/40">ROUND {l.round}</p>}
-            <p className={`leading-[1.3] ${frame ? (l.kind === "move" ? "text-[12.5px] text-white/55" : "text-[14.5px] text-white") : l.kind === "move" ? "text-[16px] text-white/55" : "text-[18px] text-white"}`}>
-              {l.lead && <span className="font-bold" style={{ color: l.kind === "secret" ? "#cbb8ff" : l.from === you ? "#f7bb1f" : seatColour(l.from).hex }}>{l.lead} </span>}
-              <span className={l.kind === "secret" ? "text-[#e6dcff]" : ""}>{l.text}</span>
-              {/* (owner 2026-12-09) a line about YOU is marked */}
-              {aboutYou.has(l.n) && <span aria-label="about you" className="ml-1.5 inline-block size-[8px] rounded-full bg-[#e8434b] align-middle" />}
-            </p>
+            {(i === 0 || lines[i - 1].round !== l.round) && <p className="mb-1 mt-0.5 text-center font-[family-name:var(--font-cinzel)] text-[10.5px] font-bold tracking-[2px] text-[#f7bb1f99]">ROUND {l.round}</p>}
+            {/* a whisper is purple, everywhere in the game; words for everyone are cream; a move is quiet */}
+            {l.kind === "move" ? <p className="text-[12.5px] leading-[1.3] text-white/60">{l.lead} {l.text}</p>
+              : l.kind === "talk" ? <p className="rounded-[10px] bg-[#3a2a63] px-2 py-1 text-[14px] leading-[1.3] text-[#f2ecff] shadow-[inset_0_0_0_1px_rgba(203,184,255,.45)]"><b className="text-[#cbb8ff]">{l.lead}</b> {l.text}</p>
+              : <p className={`text-[14px] leading-[1.3] ${l.kind === "secret" ? "italic text-[#ffe7a6cc]" : "text-[#fff7e0]"}`}><b className="text-[#f7bb1f]">{l.lead}</b> {l.text}</p>}
           </div>
         ))}
       </div>
       {ask && <p className="shrink-0 px-3 pb-1 text-center text-[12.5px] font-semibold text-[#f7bb1f]">{ask}</p>}
-      {/* (owner 2026-12-07) the dropdowns only when announcing; hidden while the keyboard is up */}
-      {!typing && loud && onSend && person !== null && (
-        // (owner 2026-12-09) one full-width row per dropdown, so "Role" and "Stone" read in full
-        <div className="grid shrink-0 grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5 px-2.5 pb-1.5 text-[13px] text-[#ffe7a6]">
-          <span className="shrink-0">{isWord}</span>
-          <select aria-label={isWord} className={select} value="" onChange={(e) => { if (e.target.value) claim(isWord, `${isWord} ${e.target.value}`); }}>
-            <option value="">Role</option>
-            {roles.map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-          <span className="shrink-0">{self ? "I have" : "has"}</span>
-          <select aria-label={hasWord} className={select} value="" onChange={(e) => { const v = e.target.value; if (v) claim(hasWord, v === "none" ? `${hasWord} no Stone` : `${hasWord} the ${v}`); }}>
-            <option value="">Stone</option>
-            <option value="Tunga Stone">Tunga Stone</option>
-            <option value="Bhadra Stone">Bhadra Stone</option>
-            <option value="none">No Stone</option>
-          </select>
+      <div className="flex shrink-0 flex-col gap-1.5 px-2.5 pb-2.5 pt-1">
+        <div className="relative flex items-center gap-1 rounded-[14px] bg-[#14224a] pr-1.5 shadow-[inset_0_0_0_1px_rgba(247,187,31,.35)] focus-within:shadow-[inset_0_0_0_1.5px_#f7bb1f]">
+          {/* Enter only closes the keyboard: who hears it is always your choice of button */}
+          <textarea value={draft} rows={draft.length > 34 ? 3 : draft.length > 13 ? 2 : 1} onChange={(ev) => setDraft(typingText(ev.target.value))} maxLength={CHAT_MAX} enterKeyHint="done" disabled={!open}
+            onKeyDown={(ev) => { if (ev.key === "Enter") { ev.preventDefault(); ev.currentTarget.blur(); } }}
+            placeholder={hint} aria-label={hint}
+            className="min-w-0 flex-1 resize-none bg-transparent py-[8px] pl-3 text-[16px] leading-[20px] text-white outline-none [scrollbar-width:none] placeholder:text-[#ffe7a666]" />
+          {open && <button onClick={() => { play("tap"); setPick("role"); }} className={chip}>Role</button>}
+          {open && <button onClick={() => { play("tap"); setPick("stone"); }} className={chip}>Stone</button>}
+          {pick && (
+            <div className="tt-fade absolute inset-0 flex items-center gap-1.5 overflow-x-auto rounded-[14px] bg-[#14224a] px-2 shadow-[inset_0_0_0_1.5px_#f7bb1f] [scrollbar-width:none]" role="group" aria-label={pick === "role" ? isWord : hasWord}>
+              <button onClick={() => setPick(null)} aria-label="Back" className={`h-7 shrink-0 px-1 text-[16px] text-[#f7bb1f] ${press}`}>‹</button>
+              {pick === "role"
+                ? roles.map((r) => <button key={r} className={chip} onClick={() => { play("tap"); claim(isWord, `${isWord} ${r}`); setPick(null); }}>{r}</button>)
+                : ([["Tunga", "the Tunga Stone"], ["Bhadra", "the Bhadra Stone"], ["None", "no Stone"]] as const).map(([l, t]) => <button key={l} className={chip} onClick={() => { play("tap"); claim(hasWord, `${hasWord} ${t}`); setPick(null); }}>{l}</button>)}
+            </div>
+          )}
         </div>
-      )}
-      {/* (owner 2026-12-07) a 2-line box so a whole sentence fits; Enter sends */}
-      <form className={`flex shrink-0 items-end gap-2 px-2 ${frame ? "pb-2" : "pb-[max(8px,env(safe-area-inset-bottom))]"}`} onSubmit={(ev) => { ev.preventDefault(); void send(); }}>
-        <textarea value={draft} rows={frame ? 1 : 2} onChange={(ev) => setDraft(typingText(ev.target.value))} maxLength={CHAT_MAX} enterKeyHint="send" disabled={!onSend}
-          onKeyDown={(ev) => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); void send(); } }}
-          placeholder={hint} aria-label={hint}
-          className={`${frame ? "h-[44px] px-3 py-[11px] text-[15px] leading-[1.35] [scrollbar-width:none]" : "h-[64px] px-4 py-2 text-[16px]"} min-w-0 flex-1 resize-none rounded-2xl bg-[#14224a] leading-[1.35] text-white outline-none shadow-[inset_0_0_0_1px_rgba(247,187,31,.35)] placeholder:text-[#ffe7a666] focus:shadow-[inset_0_0_0_1.5px_#f7bb1f] disabled:opacity-60`} />
-        <button disabled={!draft.trim() || busy || !onSend} aria-label={loud ? "Announce" : "Send"}
-          className={`grid ${frame ? "size-[44px]" : "size-[48px]"} shrink-0 place-items-center rounded-full ${loud ? gold : "bg-[#2a3d73] text-[#f7bb1f]"} ${press}`}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5l.01 6.6L15 12 3.01 13.9z" /></svg>
-        </button>
-      </form>
+        {open && (
+          <div className="flex gap-1.5">
+            {!self && <button disabled={!draft.trim() || busy || !onWhisper} onClick={() => void send(onWhisper)} className={`${sendBtn} bg-[#5b3fa0] text-[#f2ecff] shadow-[inset_0_0_0_1px_#cbb8ff]`}>Whisper</button>}
+            <button disabled={!draft.trim() || busy || !onAnnounce} onClick={() => void send(onAnnounce)} className={`${sendBtn} bg-[#fff7e0] text-[#2a1404]`}>Announce</button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
