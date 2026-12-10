@@ -32,7 +32,7 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     expect(chatList(game)).toEqual(["p:2", G, "p:1"]);
     expect(chatList(game, ["p:3"])).toEqual(["p:3", "p:2", G, "p:1"]);
   });
-  it("a person's chat: their whispers to you, what they announced, every move by or on them, with the round", () => {
+  it("(owner 2026-12-10 no clutter) a person's chat: only cards they played or passed, their words, and yours to or about them", () => {
     const g = view([
       ev(0, "round", "Round 1 of 4.", {}),
       ev(1, "pass", "Tinku passes 3 cards face down.", { seat: 1 }),
@@ -45,16 +45,21 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
       ev(8, "play", "Shyam plays Kundli on Golu.", { seat: 2, card: "KUNDLI", target: 3 }),  // not about Tinku
       { n: 9, to: [0], type: "talashi", msg: "x", data: { target: 1, cards: ["TUNGA_STONE"] } },
       ev(10, "whisper_seen", "Tinku whispers to Shyam.", { seat: 1, to: 2 }),
+      ev(11, "ballot", "Tinku votes Golu.", { seat: 1, for: 3 }),
+      ev(12, "gift", "Tinku gives the vote.", { seat: 1, to: 2 }),
+      ev(13, "out", "Tinku is voted out.", { seat: 1 }),
+      ev(14, "play", "Tinku plays Talashi on You.", { seat: 1, card: "TALASHI", target: 0 }),
+      ev(15, "announce", "Tinku is Chor", { seat: 0, about: 1 }),
+      ev(16, "whisper", "why me?", { seat: 0, to: 1 }),
     ]);
     // (owner 2026-12-08 "less text") their own moves without the name, others' with it; "Name: words"
     expect(chatLines(g, "p:1").map((l) => `${l.lead ? `${l.lead} ` : ""}${l.text} R${l.round}`)).toEqual([
       "Tinku passed R1",
       "Tinku whispers: I am Kisaan R1",
-      "Golu played Kundli on Tinku R2",
-      "Golu says: Tinku is Daku R2",
       "Tinku says: Golu is lying R2",
-      "You saw: Tinku holds Tunga Stone R2",
-      "Tinku whispered to Shyam R2",
+      "Tinku played Talashi on you R2",
+      "You say: Tinku is Chor R2",
+      "You whisper: why me? R2",
     ]);
     expect(seatClaims(g)).toEqual({ 1: { role: { now: "Daku", was: undefined } } });
   });
@@ -133,10 +138,9 @@ describe("chat = the file on a player (owner 2026-12-07)", () => {
     const g = view([ev(1, "whisper", "I am Kisaan", { seat: 1, to: 0 }), ev(2, "whisper", "i am kisaan", { seat: 1, to: 0 })]);
     expect(chatLines(g, "p:1")).toHaveLength(1);
   });
-  it("a private result about someone else is never in this chat", () => {
+  it("(owner 2026-12-10) a private result is not a chat line: the card shows it when played, a Kundli role stays on the seat", () => {
     const g = view([{ n: 1, to: [0] as never, type: "kundli", msg: "x", data: { target: 2, role: "Daku" } } as never]);
-    expect(chatLines(g, "p:1")).toEqual([]);
-    expect(chatLines(g, "p:2").map((l) => l.text)).toEqual(["Shyam is Daku"]);
+    expect(chatLines(g, "p:2")).toEqual([]);
   });
 });
 

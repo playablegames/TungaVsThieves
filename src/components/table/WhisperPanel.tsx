@@ -1,8 +1,7 @@
 "use client";
 // CHAT (owner 2026-12-07: "every person's chat is basically their notebook"). A player's chat is your FILE on that
-// player, plain lines (no WhatsApp bubbles or pictures) — what they did each round ("Round 1 · Passed 3 cards"), what anyone ANNOUNCED about them,
-// what they announced, what they whispered to you, and what only you saw about them (your Kundli, Talashi, ...). So you
-// can check a claim against what they said. No times, no emoji, no quick buttons: type, or fill the box from the two
+// player, plain lines (no WhatsApp bubbles or pictures) — the cards they played or passed each round, what they announced, and
+// your whispers with them; nothing else (owner 2026-12-10 "no clutter at all"). No times, no emoji, no quick buttons: type, or fill the box from the two
 // dropdowns ("Raju is [role]", "has [Stone]").
 //   · (owner 2026-12-10) tap a seat -> their page opens at once; type first, then 2 buttons say who hears it:
 //     WHISPER (purple, only they read it) or ANNOUNCE (cream, everyone, above your head). Your own seat: Announce only
@@ -67,12 +66,10 @@ const textOf = (e: Ev) => {
   return noBot(i >= 0 ? e.msg.slice(i + 1).trim() : e.msg);
 };
 const cn = (c: Card) => CARD[c]?.name ?? c;
-const list = (cs: Card[]) => (cs.length ? cs.map(cn).join(", ") : "nothing");
-const STONES = new Set<Card>(["TUNGA_STONE", "BHADRA_STONE"]);
 
-export type Kind = "talk" | "move" | "announce" | "secret";
+export type Kind = "talk" | "move" | "announce";
 /** a notebook line (owner 2026-12-07): `lead` in the speaker's colour, then `text`, the round at the end —
- *  "Raju passed 3 cards R1", "Raju says: I am Kisaan R1", "Moon claims: Raju is Daku R2", "Only you saw: ... R2" */
+ *  "Raju passed 3 cards R1", "Raju says: I am Kisaan R1", "Moon claims: Raju is Daku R2" */
 export type Line = { n: number; from: number; lead: string; text: string; round: number; key: ChatKey; kind: Kind; ask?: Talk };
 
 /** a public move, told from the one who made it ("Played Kundli on Moon"); the seats it is about; null = not a move */
@@ -99,24 +96,14 @@ export function moveOf(e: Ev, name: (s: number) => string): { actor: number; sea
   }
 }
 
-/** what only YOU saw, as a line, and the player it is about */
-function secretOf(e: Ev, name: (s: number) => string): { seat: number; text: string } | null {
-  if (e.to === "all") return null;
-  const d = (e.data ?? {}) as D;
-  switch (e.type) {
-    case "talashi": return { seat: d.target!, text: `${name(d.target!)} holds ${list(d.cards ?? [])}` };
-    case "kundli": case "teer_kaman_shown": return { seat: d.target!, text: `${name(d.target!)} is ${d.role}` };
-    case "stole": return { seat: d.target!, text: `You took ${list(d.cards ?? [])} from ${name(d.target!)}` };
-    case "robbed": return typeof d.from === "number" ? { seat: d.from, text: `${name(d.from)} took your ${list(d.cards ?? [])}` } : null;
-    case "gave": { const st = (d.cards ?? []).filter((c) => STONES.has(c)); return st.length && typeof d.to === "number" ? { seat: d.to, text: `You passed ${list(st)} to ${name(d.to)}` } : null; }
-    case "bhukamp_got": return typeof d.from === "number" ? { seat: d.from, text: `${name(d.from)} passed you ${cn(d.card!)}` } : null;
-    default: return null;
-  }
-}
+/** (owner 2026-12-10 "I just want action card played or passed and his own chats, no clutter at all") the only moves on a page */
+const ACTIONS = new Set(["play", "pass", "teer_kaman", "dal_badal"]);
 
 /** THE FILE: every line of one chat, oldest first, the whole game.
  *  (owner 2026-12-08 "less text, bigger words") the name then the words ("Raju: I am Kisaan"), moves in a few words with no
- *  name when they are this player's own, a line said again is not shown again. */
+ *  name when they are this player's own, a line said again is not shown again.
+ *  (owner 2026-12-10) ONLY: the cards this player played or passed, what they said, and what you said to or about them.
+ *  No votes, no "whispered to", nothing other players did or said about them, no "You saw". */
 export function chatLines(view: TableView, key: ChatKey): Line[] {
   const you = view.you;
   const name = (s: number) => (s === you ? "you" : short(view, s));
@@ -132,15 +119,14 @@ export function chatLines(view: TableView, key: ChatKey): Line[] {
   for (const e of view.events) {
     const d = (e.data ?? {}) as D;
     if (e.type === "round") { if (seenRound) round++; seenRound = true; continue; }
-    // a whisper you are in is already in the notebook as words: skip its "whispered to" line
-    if (e.type === "whisper_seen" && (d.seat === you || d.to === you || (Array.isArray(d.group) && d.group.includes(you)))) continue;
     if (p !== null) {
-      const m = moveOf(e, name);
-      if (m) { if (m.seats.includes(p)) add({ n: e.n, from: m.actor, lead: Name(m.actor), text: m.text, kind: "move" }); continue; }
-      const sec = key === SELF ? null : secretOf(e, name);
-      if (sec) { if (sec.seat === p) add({ n: e.n, from: you, lead: "You saw:", text: sec.text, kind: "secret" }); continue; }
+      if (ACTIONS.has(e.type)) {
+        const m = moveOf(e, name);
+        if (m?.actor === p) add({ n: e.n, from: p, lead: Name(p), text: m.text, kind: "move" });
+        continue;
+      }
       if (LOUD.has(e.type) && typeof d.seat === "number" && e.msg) {
-        if (d.seat === p || aboutOf(e) === p)
+        if (d.seat === p || (d.seat === you && aboutOf(e) === p))
           add({ n: e.n, from: d.seat, lead: d.seat === you ? "You say:" : `${Name(d.seat)} says:`, text: textOf(e), kind: "announce", ask: d.talk?.t === "ask" ? d.talk : undefined });
         continue;
       }
@@ -398,7 +384,7 @@ export function ChatPanel({ view, chat, frame, onWhisper, onAnnounce, onClose, o
             {/* a whisper is purple, everywhere in the game; words for everyone are cream; a move is quiet */}
             {l.kind === "move" ? <p className="text-[12.5px] leading-[1.3] text-white/60">{l.lead} {l.text}</p>
               : l.kind === "talk" ? <p className="rounded-[10px] bg-[#3a2a63] px-2 py-1 text-[14px] leading-[1.3] text-[#f2ecff] shadow-[inset_0_0_0_1px_rgba(203,184,255,.45)]"><b className="text-[#cbb8ff]">{l.lead}</b> {l.text}</p>
-              : <p className={`text-[14px] leading-[1.3] ${l.kind === "secret" ? "italic text-[#ffe7a6cc]" : "text-[#fff7e0]"}`}><b className="text-[#f7bb1f]">{l.lead}</b> {l.text}</p>}
+              : <p className="text-[14px] leading-[1.3] text-[#fff7e0]"><b className="text-[#f7bb1f]">{l.lead}</b> {l.text}</p>}
           </div>
         ))}
       </div>
