@@ -152,14 +152,18 @@ export function Seats({ clock = null, below, spot = null, lit = null, players, y
             </div>
             {/* (owner 2026-12-11 "last action at the top") above the card, every seat (yours too), clear of the unread number;
                 a bubble or "thinking" takes its place */}
+            {/* (owner 2026-12-11 "upper and lower text are clashing") one line in a small dark tag ON the card's top edge, so it
+                never reaches the words of the seat above */}
             {game && doing[p.seat] && !live[p.seat]?.length && thinking !== p.seat && (
-              <p className="pointer-events-none absolute bottom-[calc(100%+13px)] w-[104px] text-balance text-center font-semibold [text-shadow:0_1px_3px_#000,0_0_6px_#000] tt-pop"
-                style={{ left: `calc(50% - ${52 - Math.max(0, 56 - x) + Math.max(0, x + 56 - W)}px)`, // never off the screen
-                  color: doing[p.seat]!.passed ? "#c9cfdf" : "#f7bb1f", fontSize: count_ > 8 ? 9.5 : 11, lineHeight: count_ > 8 ? "11px" : "12.5px", opacity: p.alive ? 1 : 0.7 }}>{doing[p.seat]!.text}</p>
+              <div className="pointer-events-none absolute bottom-[calc(100%-9px)] z-[4] flex w-[120px] justify-center"
+                style={{ left: `calc(50% - ${60 - Math.max(0, 63 - x) + Math.max(0, x + 63 - W)}px)`, opacity: p.alive ? 1 : 0.7 }}>
+                <p className="tt-pop whitespace-nowrap rounded-full bg-[rgba(2,18,48,.92)] px-1.5 py-px font-semibold shadow-[0_0_0_1px_rgba(247,187,31,.35)]"
+                  style={{ color: doing[p.seat]!.passed ? "#c9cfdf" : "#f7bb1f", fontSize: count_ > 8 ? 9 : 10, lineHeight: count_ > 8 ? "12px" : "13px" }}>{doing[p.seat]!.text}</p>
+              </div>
             )}
             {/* (owner 2026-12-10) said and not read yet: a number above them, never dimmed; tap them to read it */}
             {unread[p.seat] && !reveal && !live[p.seat]?.length && thinking !== p.seat && (
-              <span key={unread[p.seat].n} className="tt-pop pointer-events-none absolute -top-[13px] left-1/2 z-[5] -ml-[12px] grid h-[24px] w-[24px] place-items-center rounded-full rounded-bl-[5px] text-[12.5px] font-bold shadow-[0_0_0_2px_#021230,0_4px_10px_rgba(0,0,0,.5)]"
+              <span key={unread[p.seat].n} className={`tt-pop pointer-events-none absolute z-[5] ${game && doing[p.seat] ? "-left-[12px] -top-[16px]" : "-top-[13px] left-1/2 -ml-[12px]"} grid h-[24px] w-[24px] place-items-center rounded-full rounded-bl-[5px] text-[12.5px] font-bold shadow-[0_0_0_2px_#021230,0_4px_10px_rgba(0,0,0,.5)]`}
                 style={unread[p.seat].whisper ? { background: "#5b3fa0", color: "#f2ecff" } : { background: "#fff7e0", color: "#2a1404" }} aria-label={`${unread[p.seat].n} new from ${p.name}`}>{Math.min(9, unread[p.seat].n)}</span>
             )}
             {thinking === p.seat && !me && !live[p.seat]?.length && (

@@ -74,7 +74,7 @@ export function belowSpot(seat: number, you: number, n: number): { cx: number; w
     const o = at(s);
     if (s === seat || o.y <= y + 1) continue;
     const dx = Math.abs(o.x - cx);
-    if (dx < w / 2 + card.w / 2 + 2) end = Math.min(end, o.y - half - 4);
+    if (dx < w / 2 + card.w / 2 + 44) end = Math.min(end, o.y - half - 8); // clear of their action tag (owner 2026-12-11)
     else if (dx < w / 2 + 40) end = Math.min(end, o.y + half - 26); // beside the card, above the name tag
   }
   return { cx, w, h: Math.max(0, end - top) };
