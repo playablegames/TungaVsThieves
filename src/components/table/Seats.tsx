@@ -153,8 +153,9 @@ export function Seats({ clock = null, below, spot = null, lit = null, players, y
             {/* (owner 2026-12-11 "last action at the top") above the card, every seat (yours too), clear of the unread number;
                 a bubble or "thinking" takes its place */}
             {game && doing[p.seat] && !live[p.seat]?.length && thinking !== p.seat && (
-              <p className="pointer-events-none absolute bottom-[calc(100%+13px)] left-1/2 w-[120px] -translate-x-1/2 text-balance text-center font-semibold [text-shadow:0_1px_3px_#000,0_0_6px_#000] tt-pop"
-                style={{ color: doing[p.seat]!.passed ? "#c9cfdf" : "#f7bb1f", fontSize: count_ > 8 ? 10.5 : 12, lineHeight: count_ > 8 ? "12px" : "14px", opacity: p.alive ? 1 : 0.7 }}>{doing[p.seat]!.text}</p>
+              <p className="pointer-events-none absolute bottom-[calc(100%+13px)] w-[104px] text-balance text-center font-semibold [text-shadow:0_1px_3px_#000,0_0_6px_#000] tt-pop"
+                style={{ left: `calc(50% - ${52 - Math.max(0, 56 - x) + Math.max(0, x + 56 - W)}px)`, // never off the screen
+                  color: doing[p.seat]!.passed ? "#c9cfdf" : "#f7bb1f", fontSize: count_ > 8 ? 9.5 : 11, lineHeight: count_ > 8 ? "11px" : "12.5px", opacity: p.alive ? 1 : 0.7 }}>{doing[p.seat]!.text}</p>
             )}
             {/* (owner 2026-12-10) said and not read yet: a number above them, never dimmed; tap them to read it */}
             {unread[p.seat] && !reveal && !live[p.seat]?.length && thinking !== p.seat && (
@@ -218,8 +219,8 @@ export function Seats({ clock = null, below, spot = null, lit = null, players, y
               return (
                 <div className="relative h-0 w-0">
                   <div className="absolute top-0 flex flex-col flex-wrap content-start overflow-hidden transition-opacity duration-200" data-room={p.seat} style={{ width: at.w, height: at.h, left: at.cx - x - at.w / 2, opacity: covered ? 0 : 1 }}>
-                    {lines.map((line) => <p key={line} data-below={p.seat} className={`${shade} pt-px font-medium text-[#fff7e0] ${many ? "text-[10px] leading-[11px]" : "text-[11.5px] leading-[12.5px]"}`}>{line}</p>)}
-                    {about.map((line) => <p key={`a${line}`} data-about={p.seat} style={{ color: aboutColour(line) }} className={`${shade} pt-px font-semibold ${many ? "text-[10px] leading-[11px]" : "text-[11.5px] leading-[12.5px]"}`}>{line}</p>)}
+                    {lines.map((line) => <p key={line} data-below={p.seat} className={`${shade} pt-px font-medium text-[#fff7e0] ${many ? "text-[9.5px] leading-[10.5px]" : "text-[10.5px] leading-[11.5px]"}`}>{line}</p>)}
+                    {about.map((line) => <p key={`a${line}`} data-about={p.seat} style={{ color: aboutColour(line) }} className={`${shade} pt-px font-semibold ${many ? "text-[9.5px] leading-[10.5px]" : "text-[10.5px] leading-[11.5px]"}`}>{line}</p>)}
                   </div>
                 </div>
               );
