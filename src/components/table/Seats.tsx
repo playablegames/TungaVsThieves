@@ -32,6 +32,16 @@ export const sideBadge = (role: string) => (isThiefRole(role) ? "/art/badges/thi
 
 export interface SeatInfo { seat: number; name: string; alive: boolean; cards?: number; role?: string | null; hand?: string[] | null }
 
+// (owner 2026-12-11) what others say: village role green, thief role red; a Stone in its own colour
+const THIEF_WORDS = new Set(["Chor", "Lootera", "Gunda", "Daku", "Thief"]);
+function aboutColour(line: string) {
+  const word = line.replace(/ ×\d+$/, "");
+  if (word.startsWith("Have Tunga")) return "#ffb04a";
+  if (word.startsWith("Have Bhadra")) return "#8cc4ff";
+  if (word === "No Stone") return "#c9cfdf";
+  return THIEF_WORDS.has(word) ? "#ff7a6a" : "#7fe08a";
+}
+
 export function Seats({ clock = null, below, spot = null, lit = null, players, you, myRole, active, total, reveal = false, votes = {}, picked = [], hideYou = false, talking = [], muted = [], onSeat, doing = {}, thinking = null, saying = {}, notes = {}, whispering = [], unread = {}, live = {} }: {
   players: SeatInfo[]; you: number; myRole: string | null; active: number[];
   /** (owner 2026-12-06) a moment on the table: these seats glow, everyone else dims */
@@ -209,7 +219,7 @@ export function Seats({ clock = null, below, spot = null, lit = null, players, y
                 <div className="relative h-0 w-0">
                   <div className="absolute top-0 flex flex-col flex-wrap content-start overflow-hidden transition-opacity duration-200" data-room={p.seat} style={{ width: at.w, height: at.h, left: at.cx - x - at.w / 2, opacity: covered ? 0 : 1 }}>
                     {lines.map((line) => <p key={line} data-below={p.seat} className={`${shade} pt-px font-medium text-[#fff7e0] ${many ? "text-[10px] leading-[11px]" : "text-[11.5px] leading-[12.5px]"}`}>{line}</p>)}
-                    {about.map((line) => <p key={`a${line}`} data-about={p.seat} className={`${shade} pt-px font-semibold text-[#ff8a7a] ${many ? "text-[10px] leading-[11px]" : "text-[11.5px] leading-[12.5px]"}`}>{line}</p>)}
+                    {about.map((line) => <p key={`a${line}`} data-about={p.seat} style={{ color: aboutColour(line) }} className={`${shade} pt-px font-semibold ${many ? "text-[10px] leading-[11px]" : "text-[11.5px] leading-[12.5px]"}`}>{line}</p>)}
                   </div>
                 </div>
               );

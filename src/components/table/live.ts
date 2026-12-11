@@ -175,8 +175,9 @@ export function whoTheyMightBe(events: Ev[], names: string[], you: number, hold:
     };
     const role = most((w) => (w.role && !w.role.past ? (w.role.text === "thief" ? "Thief" : w.role.text === "villager" ? "Villager" : w.role.text) : undefined));
     const stone = most((w) => (w.stone ? (w.stone.text === "no Stone" ? "No Stone" : `Have ${w.stone.text}`) : undefined));
-    const mine = below[x];
-    const lines = [role, stone].filter((l): l is string => Boolean(l) && l !== mine?.own && !mine?.others.includes(l as string));
+    // (owner 2026-12-11 "it should show up as Sarpanch (cream) and Sarpanch (red)") always shown, even when it matches
+    // their own claim; Seats colours it by side: village role green, thief role red
+    const lines = [role, stone].filter((l): l is string => Boolean(l));
     if (lines.length) (below[x] ??= { own: null, others: [] }).about = lines;
   }
   return { below, shown };
