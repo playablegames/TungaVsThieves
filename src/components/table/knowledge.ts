@@ -46,6 +46,14 @@ export function secrets(events: Ev[], you: number, names: string[]): Secret[] {
       // after a dal_badal (the one at the deal is your starting role, shown on your seat already)
       case "role": if (lastDal !== null && e.n - lastDal <= 6) out.push({ n: e.n, title: "Dal Badal", line: "Roles were shuffled. Your role card is now", role: d.role as string }); break;
       case "bhukamp_got": out.push({ n: e.n, title: "Bhukamp", line: d.from !== undefined ? `${name(d.from)} passed you` : "You got", cards: [d.card as Card] }); break;
+      // (owner 2026-12-11 "Bhadra Stone was my left card, it still didn't go") say what LEFT your hand too: the card on
+      // that side went by itself
+      case "gave": {
+        const got = out.at(-1), cards = d.cards as Card[];
+        if (got?.title === "Bhukamp" && !got.line.startsWith("Your") && cards.length === 1 && e.n - got.n < 30)
+          got.line = `Your ${cn(cards[0])} went to ${name(d.to)}. ${got.line}`;
+        break;
+      }
     }
   }
   return out;
