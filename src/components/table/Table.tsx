@@ -16,7 +16,7 @@ import { Altar } from "./Altar";
 import { notes as knownNotes } from "./knowledge";
 import { SecretLayer } from "./SecretLayer";
 import { Moments } from "./Moments";
-import { freshDeal, IntroLayer, RoundBanner } from "./IntroLayer";
+import { freshDeal, IntroLayer, RoundBanner, WinBanner } from "./IntroLayer";
 import { GearButton, SettingsSheet } from "./SettingsSheet";
 import { CoachLine, useCoach } from "./CoachLine";
 import { bumpCoachGames, coachOn, subscribeCoach } from "@/lib/coach";
@@ -344,7 +344,10 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
   const chatBox = { left: spotFor.left, width: spotFor.width, height: chatH, top: Math.min(spotFor.top, H - lift - 8 - chatH) };
   // (owner 2026-12-07 "make the players very dim and just highlight the active players") who is lit right now
   const acting = activeSeats(view);
-  const lit = view.phase.kind === "over" ? null : spot?.seats ?? (acting.length === 1 ? acting : null);
+  // (owner 2026-12-11 "highlight the Stones and the roles that mattered, dim all the others") the end: the thieves and
+  // whoever holds a Stone stay lit
+  const mattered = view.phase.kind === "over" ? view.players.filter((p) => p.side === "T" || (p.hand ?? []).some((c) => c === "TUNGA_STONE" || c === "BHADRA_STONE")).map((p) => p.seat) : [];
+  const lit = view.phase.kind === "over" ? mattered : spot?.seats ?? (acting.length === 1 ? acting : null);
   useTableSounds(view, left);
 
   // your cards in their printed near-square shape: big when you hold 2, smaller and overlapping when you hold 5
@@ -384,6 +387,7 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
         <FlyingCard spot={spot} you={you} n={view.players.length} />
         <Moments view={view} now={t} />
         <RoundBanner view={view} />
+        <WinBanner view={view} />
         </div>
 
         <div className="absolute inset-x-0 bottom-0 z-[1]" style={{ top: HAND_TOP }}>

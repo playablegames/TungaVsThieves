@@ -108,6 +108,36 @@ export function IntroLayer({ view, onDone }: { view: TableView; onDone?: () => v
 }
 
 /** a new round: "ROUND 2 OF 3 · Villagers protect · Thieves steal", over the centre for ROUND_MS */
+/** (owner 2026-12-11 "there should be a victory screen… no winning moment") the game ends: a big YOU WIN / YOU LOSE over
+ *  the table for a few seconds, the winning side's shield on top; then the table (all roles face up, the Stones' journey) */
+export function WinBanner({ view }: { view: TableView }) {
+  const [gone, setGone] = useState(false);
+  const over = view.phase.kind === "over";
+  useEffect(() => {
+    if (!over) return;
+    const id = setTimeout(() => setGone(true), WIN_MS);
+    return () => clearTimeout(id);
+  }, [over]);
+  if (view.phase.kind !== "over" || gone) return null;
+  const village = view.phase.winner === "V";
+  const me = view.players[view.you];
+  const won = me?.side === view.phase.winner;
+  return (
+    <div className="tt-banner pointer-events-none absolute z-[25] w-[320px] -translate-x-1/2 rounded-3xl px-5 pb-5 pt-12 text-center shadow-[inset_0_0_0_2px_#f7bb1f,0_20px_48px_rgba(0,0,0,.8)]"
+      style={{ animationDuration: `${WIN_MS}ms`, left: W / 2, top: BOX_TOP - 60, background: "linear-gradient(rgba(12,44,107,.98), rgba(2,18,48,.98))" }} role="status" aria-live="assertive">
+      {/* eslint-disable-next-line @next/next/no-img-element -- static art */}
+      <img src={village ? "/art/badges/tunga.webp" : "/art/badges/thieves.webp"} alt="" draggable={false}
+        className="tt-pop absolute -top-[46px] left-1/2 h-[88px] w-auto -translate-x-1/2 drop-shadow-[0_6px_12px_rgba(0,0,0,.8)]" />
+      <p className="font-[family-name:var(--font-cinzel)] text-[34px] font-black leading-none tracking-[2px]" style={{ color: won ? "#f7bb1f" : "#ff8a7a" }}>
+        {me?.role ? (won ? "YOU WIN!" : "YOU LOSE") : village ? "VILLAGE WINS" : "THIEVES WIN"}
+      </p>
+      {me?.role && <p className="mt-2 font-[family-name:var(--font-cinzel)] text-[16px] font-bold tracking-[1px] text-[#ffe7a6]">{village ? "The village wins" : "The thieves win"}</p>}
+      <p className="mt-1.5 text-[13px] leading-snug text-white/90">{view.phase.reason}</p>
+    </div>
+  );
+}
+const WIN_MS = 3800;
+
 export function RoundBanner({ view }: { view: TableView }) {
   const [opened] = useState(() => view.events.at(-1)?.n ?? 0);
   // (owner 2026-12-11) the mandatory vote gets the same banner: before it, nothing said the last round was over
