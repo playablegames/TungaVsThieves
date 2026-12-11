@@ -190,15 +190,20 @@ export function Seats({ clock = null, below, spot = null, lit = null, players, y
                 or a role's colour. A line with no room left wraps into a hidden second column: whole lines only, the first first */}
             {game && (() => {
               const b = p.alive ? below![p.seat] : undefined, at = belowSpot(p.seat, you, count_), many = count_ > 8;
-              const lines = b ? [...(b.own ? [b.own] : []), ...b.others].slice(0, 2) : []; // (owner 2026-12-11) 2 short lines at most
-              const move = !me && doing[p.seat] && (!lines.length || at.h >= (many ? 46 : 40)) ? doing[p.seat] : null;
+              const lines = b ? [...(b.own ? [b.own] : []), ...b.others].slice(0, 3) : []; // (owner 2026-12-11) short lines; what has no room hides
+              const move = !me && doing[p.seat] ? doing[p.seat] : null;
               if (!move && !lines.length) return null;
+              // (owner 2026-12-11 "fix all glitches") the bubble of the seat just under this one sits over these words: they
+              // step aside while it shows
+              const here = seatSpot(p.seat, you, count_);
+              const covered = players.some((q) => q.seat !== p.seat && live[q.seat]?.length && (() => { const o = seatSpot(q.seat, you, count_); return Math.abs(o.x - here.x) < 80 && o.y > here.y && o.y - here.y < 200; })());
               const shade = "[text-shadow:0_1px_3px_#000,0_0_6px_#000] [overflow-wrap:anywhere] tt-pop w-full shrink-0 text-balance text-center";
               return (
                 <div className="relative h-0 w-0">
-                  <div className="absolute top-0 flex flex-col flex-wrap content-start overflow-hidden" data-room={p.seat} style={{ width: at.w, height: at.h, left: at.cx - x - at.w / 2 }}>
-                    {move && <p key={move.text} className={`${shade} pt-[2px] font-semibold ${many ? "text-[10.5px] leading-[12px]" : "text-[12px] leading-[14px]"}`} style={{ color: move.passed ? "#c9cfdf" : "#f7bb1f", opacity: p.alive ? 1 : 0.7 }}>{move.text}</p>}
+                  <div className="absolute top-0 flex flex-col flex-wrap content-start overflow-hidden transition-opacity duration-200" data-room={p.seat} style={{ width: at.w, height: at.h, left: at.cx - x - at.w / 2, opacity: covered ? 0 : 1 }}>
                     {lines.map((line) => <p key={line} data-below={p.seat} className={`${shade} pt-px font-medium text-[#fff7e0] ${many ? "text-[10px] leading-[11px]" : "text-[11.5px] leading-[12.5px]"}`}>{line}</p>)}
+                    {/* (owner 2026-12-11 "the claims are still not below the players") the claims first: a long last move used to push them out of sight */}
+                    {move && <p key={move.text} className={`${shade} pt-[2px] font-semibold ${many ? "text-[10.5px] leading-[12px]" : "text-[12px] leading-[14px]"}`} style={{ color: move.passed ? "#c9cfdf" : "#f7bb1f", opacity: p.alive ? 1 : 0.7 }}>{move.text}</p>}
                   </div>
                 </div>
               );

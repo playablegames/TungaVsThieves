@@ -159,5 +159,19 @@ export function whoTheyMightBe(events: Ev[], names: string[], you: number, hold:
     const stone = o.stone ? `Have ${o.stone}` : o.had ? `Had ${o.had}` : o.none ? "No Stone" : null;
     if (role || stone) below[Number(k)] = { own: role ?? stone, others: role && stone ? [stone] : [] };
   }
+  // (owner 2026-12-11 "what about accusations?") under the accused: "Called Lootera", "×2" when more say it — the role
+  // said most, from players still standing by it (taken back = gone; a Dal Badal on them = gone)
+  for (const [k, by] of Object.entries(said)) {
+    const x = Number(k);
+    if (out.has(x)) continue;
+    const tally: Record<string, number> = {};
+    for (const [f, w] of Object.entries(by)) {
+      const r = w.role;
+      if (Number(f) === x || !r || r.past || !THIEF_WORD.has(r.text)) continue;
+      tally[r.text] = (tally[r.text] ?? 0) + 1;
+    }
+    const best = Object.entries(tally).sort((a, b) => b[1] - a[1])[0];
+    if (best) (below[x] ??= { own: null, others: [] }).others.push(`Called ${best[0]}${best[1] > 1 ? ` ×${best[1]}` : ""}`);
+  }
   return { below, shown };
 }

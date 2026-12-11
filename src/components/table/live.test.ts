@@ -74,9 +74,11 @@ describe("who they might be, below each player (owner 2026-12-10)", () => {
     expect(w(stone(1, 1, true, "TUNGA_STONE"), stone(1, 1, false), stone(1, 1, true, "BHADRA_STONE"))).toEqual({ 1: ["Have Bhadra Stone"] });
     expect(w(I(2, "Baba"), say(2, { t: "retract", target: 2 }))).toEqual({});
   });
-  it("what others say never sits below anyone (it is the bubble above the speaker)", () => {
-    expect(w(thief(2, 1, "Chor"), good(3, 1), stone(4, 1, true, "TUNGA_STONE"), kundli(2, 3, "Baba"))).toEqual({});
-    expect(w(I(1, "Sarpanch"), thief(2, 1, "Chor"))).toEqual({ 1: ["Sarpanch"] });
+  it("what others say about you: only accusations stay, as 'Called Chor' (owner 2026-12-11 'what about accusations?')", () => {
+    expect(w(thief(2, 1, "Chor"), good(3, 1), stone(4, 1, true, "TUNGA_STONE"), kundli(2, 3, "Baba"))).toEqual({ 1: [null, "Called Chor"] });
+    expect(w(I(1, "Sarpanch"), thief(2, 1, "Chor"))).toEqual({ 1: ["Sarpanch", "Called Chor"] });
+    // two say Chor, one says Gunda: the role said most, and how many
+    expect(w(thief(2, 1, "Chor"), thief(3, 1, "Gunda"), thief(4, 1, "Chor"))).toEqual({ 1: [null, "Called Chor ×2"] });
     // so those words count in the number above the speaker
     const a = thief(2, 1, "Chor");
     expect(whoTheyMightBe([a], N, 0).shown.has(a.n)).toBe(false);

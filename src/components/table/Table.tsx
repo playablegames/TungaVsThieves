@@ -234,6 +234,8 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
     // (owner 2026-12-11) a reaction waits for its beat: the bubble pops when the spotlight reaches it
     if (typeof (d as { re?: number }).re === "number" && !beatStarted(e.n)) continue;
     const k = `${e.n}:s`;
+    // (2026-12-11) other words that came with a card wait until its beats are over: their few seconds start then
+    if (spot && !HEARD.has(k) && !spot.seats.includes(d.seat)) continue;
     if (!HEARD.has(k) && t !== null) HEARD.set(k, t);
     if (t === null || t - (HEARD.get(k) ?? 0) >= SAY_MS) continue;
     const i = e.msg.indexOf(":");
@@ -285,7 +287,7 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
   // (owner 2026-12-11) a reaction not yet at its beat is not heard yet: not in the bubble, not below the player
   const heard = view.events.filter((e) => !(e.type === "say" && typeof (e.data as { re?: number } | undefined)?.re === "number" && !beatStarted(e.n)));
   const live: ReturnType<typeof liveWords> = view.phase.kind === "over" ? {} : {
-    ...Object.fromEntries(Object.entries(liveWords({ events: heard.filter((e) => (e.data as { seat?: number } | undefined)?.seat !== you || e.type === "turn") }, 1, 2)).filter(([k]) => saying[Number(k)])),
+    ...Object.fromEntries(Object.entries(liveWords({ events: heard.filter((e) => !spot || spot.seats.includes((e.data as { seat?: number } | undefined)?.seat ?? -1) || e.type === "turn").filter((e) => (e.data as { seat?: number } | undefined)?.seat !== you || e.type === "turn") }, 1, spot ? Math.max(2, spot.seats.length) : 2)).filter(([k]) => saying[Number(k)])),
     ...(saying[you] ? { [you]: liveWords({ ...view, events: heard }, 1)[you] ?? [] } : {}), // your own words don't take one of the 2 places
   };
   // a player's own claim comes down below them when their bubble ends; what it says about others shows at once
