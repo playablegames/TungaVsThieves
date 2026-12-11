@@ -42,6 +42,12 @@ describe("the last move under each name (owner 2026-12-10)", () => {
     expect(t([ev(1, "turn", 0), ev(2, "dal_badal", 0, "", { targets: [1, 2] })])).toEqual({ 0: "Played Dal Badal" });
     expect(t([ev(1, "turn", 0), ev(2, "pass", 0, "", { n: 3 })])).toEqual({ 0: "Passed 3" });
   });
+  it("shows through the next 5 turns, gone when the sixth begins (owner 2026-12-11 'do it next 5 turns')", () => {
+    const move = [ev(1, "turn", 0), ev(2, "play", 0, "", { card: "KUNDLI", target: 1 })];
+    const turns = (k: number) => Array.from({ length: k }, (_, i) => ev(3 + i, "turn", 1 + (i % 2)));
+    expect(t([...move, ...turns(5)])).toEqual({ 0: "Kundli on Raju" });
+    expect(t([...move, ...turns(6)])).toEqual({});
+  });
 });
 
 describe("who they might be, below each player (owner 2026-12-10)", () => {

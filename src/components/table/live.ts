@@ -45,7 +45,7 @@ export function liveWords(view: Pick<TableView, "events">, max = 2, speakers = I
   return Object.fromEntries(newest.map(([k, a]) => [k, a.slice(-max).map((x) => ({ text: text(x), n: x.n }))]));
 }
 
-export interface LastMove { passed: boolean; text: string }
+export interface LastMove { passed: boolean; text: string; age?: number } // age: turns begun since
 /** THE LAST MOVE under each name, in full words (owner 2026-12-10): "Passed 3 cards", "Kundli on Raju", "Played Bhukamp".
  *  It stays until that player's next move. The 3 cards that go on after a card was played are not a pass. */
 export function lastMoves(events: Ev[], names: string[], you: number): Record<number, LastMove> {
@@ -56,9 +56,14 @@ export function lastMoves(events: Ev[], names: string[], you: number): Record<nu
     const d = (e.data ?? {}) as { seat?: number; card?: Card; target?: number; n?: number; auto?: boolean };
     if (typeof d.seat !== "number") continue;
     const s = d.seat;
-    const played = (c: Card) => { fresh.delete(s); out[s] = { passed: false, text: typeof d.target === "number" ? `${CARD[c].name} on ${on(d.target)}` : `Played ${CARD[c].name}` }; };
-    if (e.type === "turn") fresh.add(s);
-    else if (e.type === "pass") { if (fresh.has(s) && !d.auto) out[s] = { passed: true, text: `Passed ${d.n ?? 3}` }; fresh.delete(s); }
+    const played = (c: Card) => { fresh.delete(s); out[s] = { passed: false, age: 0, text: typeof d.target === "number" ? `${CARD[c].name} on ${on(d.target)}` : `Played ${CARD[c].name}` }; };
+    if (e.type === "turn") {
+      fresh.add(s);
+      // (owner 2026-12-11 "do it next 5 turns") a move shows through the next 5 players' turns, gone when the sixth begins;
+      // tapping the player still shows it on their page
+      for (const [k, m] of Object.entries(out)) if (Number(k) !== s && ++m.age! >= 6) delete out[Number(k)];
+    }
+    else if (e.type === "pass") { if (fresh.has(s) && !d.auto) out[s] = { passed: true, age: 0, text: `Passed ${d.n ?? 3}` }; fresh.delete(s); }
     else if (e.type === "play" && d.card) played(d.card);
     else if (e.type === "teer_kaman") played("TEER_KAMAN");
     else if (e.type === "dal_badal") played("DAL_BADAL");
