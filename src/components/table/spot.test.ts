@@ -21,6 +21,9 @@ describe("spotlight (owner 2026-12-06: no films, light the players on the table)
   });
   it("talk never lights anything", () => {
     expect(spotFor(ev("say", { seat: 1 }), [])).toBeNull();
-    expect(spotFor(ev("pass", { seat: 1 }), [])).toBeNull();
+    expect(spotFor(ev("say", { seat: 1, re: 10 }), [ev("play", { seat: 1, target: 4, card: "TALASHI" })])).toMatchObject({ seats: [1, 4], speaker: 1 }); // a reaction: the card's players stay lit
+    // (owner 2026-12-11 "give every action a beat too") a pass lights the passer and who picks up next; a vote, voter + voted
+    expect(spotFor(ev("pass", { seat: 1 }), [{ ...(ev("turn", { seat: 2 }) as object), n: 11 } as never])?.seats).toEqual([1, 2]);
+    expect(spotFor(ev("ballot", { seat: 1, for: 3 }), [])?.seats).toEqual([1, 3]);
   });
 });

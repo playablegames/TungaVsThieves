@@ -1,7 +1,7 @@
 // THE CENTRE PANEL (owner 2026-11-19): whose turn it is, and what just happened — announcements and results only.
 // Never the draw deck or the pile.
 import type { TableView } from "@/server/game";
-import { BOX_TOP, HAND_TOP, PLAY_BOX, W } from "./layout";
+import { BOX_TOP, PLAY_BOX, W } from "./layout";
 import { Fit } from "./Fit";
 import { CARD } from "@/lib/cards";
 import type { Card } from "@/rules/game";
@@ -80,7 +80,7 @@ export function next(v: View): { big: string; hint?: string; mine: boolean } {
   switch (ph.kind) {
     case "turn": return ph.seat === v.you ? { big: "YOUR TURN", mine: true } : { big: `${nm(ph.seat)}'S TURN`, mine: false };
     case "pass": return ph.seat === v.you ? { big: "PASS 3 CARDS", mine: true } : { big: `${nm(ph.seat)} IS PASSING 3`, mine: false };
-    case "vote": return { big: ph.final ? "FINAL VOTE" : "FAISLA · VOTE NOW", hint: `${Object.keys(ph.ballots).length} of ${living} voted`, mine: false };
+    case "vote": return { big: ph.final ? "VOTE ONE OUT" : "FAISLA · VOTE NOW", hint: `${Object.keys(ph.ballots).length} of ${living} voted`, mine: false };
     case "bhukamp": return ph.actor === v.you ? { big: `PASS 1 CARD ${ph.dir === -1 ? "RIGHT" : "LEFT"}`, hint: "Which of your cards?", mine: true } // (owner 2026-12-10) step 2 asks
       : { big: `${nm(ph.actor)} PICKS A CARD`, hint: `everyone's ${ph.dir === -1 ? "right" : "left"} card goes ${ph.dir === -1 ? "right" : "left"}`, mine: false };
     case "aim": return ph.shooter === v.you ? { big: "YOU ARE AIMING", mine: true } : { big: `${nm(ph.shooter)} IS AIMING`, mine: false };
@@ -124,12 +124,13 @@ function WordsLine({ w }: { w: Words }) {
   const style = w.kind === "say" ? { background: "#fff7e0", color: "#2a1404" }
     : w.kind === "whisper" ? { background: "#2d1f4a", color: "#f2ecff", boxShadow: "inset 0 0 0 1.5px #cbb8ff" }
     : { background: "rgba(2,18,48,.92)", color: "#ffe7a6cc", boxShadow: "inset 0 0 0 1px rgba(247,187,31,.45)" };
+  // (owner 2026-12-11) INSIDE the box, in the "what just happened" slot: floating above the box it covered the words
+  // under the top seats
   return (
-    <div className="pointer-events-none absolute z-[3] flex w-[176px] -translate-x-1/2 justify-center" style={{ left: W / 2, bottom: HAND_TOP - PLAY_BOX.top + 8 }}>
-      <p key={w.key} className="tt-pop relative max-w-full rounded-2xl [overflow-wrap:anywhere] px-3 py-1.5 text-center text-[13px] font-semibold leading-[17px] shadow-[0_8px_18px_rgba(0,0,0,.6)]" style={style}>
+    <div className="pointer-events-none flex min-h-0 w-full flex-1 items-center justify-center">
+      <p key={w.key} className="tt-pop max-w-full rounded-2xl [overflow-wrap:anywhere] px-3 py-1.5 text-center text-[14px] font-semibold leading-[18px]" style={style}>
         {w.kind === "seen" ? <span className="line-clamp-3 italic">{w.text}</span>
           : <span className="line-clamp-3"><b className={w.kind === "say" ? "text-[#8a4a08]" : "text-[#cbb8ff]"}>{w.who}{w.kind === "whisper" ? " whispers to you" : ""}:</b> {w.text}</span>}
-        <span className="absolute -bottom-[5px] left-[calc(50%-5px)] size-[10px] rotate-45" style={{ background: style.background }} />
       </p>
     </div>
   );
@@ -146,7 +147,6 @@ export function Centre({ view, onRoles, now = null, words = null, askSide = fals
   const n: ReturnType<typeof next> = askSide ? ASK_SIDE : next(view);
   return (
     <>
-    {words && <WordsLine w={words} />}
     {/* (owner 2026-12-10) over the altar, framed by its ring */}
     <div className="absolute z-[2] flex flex-col rounded-[18px] px-3.5 pb-3 pt-3 text-center shadow-[inset_0_0_0_1px_rgba(247,187,31,.55),0_10px_24px_rgba(0,0,0,.55)]"
       style={{ left: W / 2, top: PLAY_BOX.top, width: PLAY_BOX.w, height: PLAY_BOX.h, transform: "translateX(-50%)", background: "linear-gradient(rgba(12,44,107,.94), rgba(2,18,48,.96))" }} role="status" aria-live="polite"
@@ -156,13 +156,14 @@ export function Centre({ view, onRoles, now = null, words = null, askSide = fals
       {/* the round lives here (owner 2026-11-23); tap = roles */}
       {/* (owner 2026-12-07) ROLES lives here, in the middle */}
       <p className="flex items-center justify-between font-[family-name:var(--font-cinzel)] text-[12px] font-bold tracking-[1.2px] text-[#f7bb1f]">
-        <span>ROUND {view.round}/{view.rounds}</span>
+        <span className={`whitespace-nowrap ${view.round > view.rounds ? "tracking-[0.2px]" : ""}`}>{view.round > view.rounds ? "MANDATORY VOTE" : `ROUND ${view.round}/${view.rounds}`}</span>
         <span className="rounded-full px-2 py-[1px] text-[10.5px] tracking-[1px] text-[#ffe7a6] shadow-[inset_0_0_0_1px_rgba(247,187,31,.7)]" aria-label="Roles in play">ROLES</span>
       </p>
       {/* what just happened: takes the room that is left and always fits it (Fit.tsx), so the box keeps its size */}
+      {words ? <div className="mt-1 flex min-h-0 flex-1"><WordsLine w={words} /></div> : (
       <div key={last?.n ?? -1} className="tt-pop mt-1 flex min-h-0 flex-1 text-[17px] font-semibold leading-[23px] text-white">
         <Fit id={`${last?.n ?? -1}|${n.hint ?? ""}`} className="flex-1">{last ? <Said e={last} names={names} /> : <span className="text-white/60">The game begins</span>}</Fit>
-      </div>
+      </div>)}
       <div className="my-1 flex shrink-0 items-center gap-1.5" aria-hidden>
         <span className="h-px flex-1 bg-[#f7bb1f66]" /><span className="size-1.5 rotate-45 bg-[#f7bb1f]" /><span className="h-px flex-1 bg-[#f7bb1f66]" />
       </div>

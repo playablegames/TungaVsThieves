@@ -74,7 +74,7 @@ export type Move =
   | { kind: "play"; card: Exclude<Action, "TEER_KAMAN">; target?: number; dir?: Dir }
   | { kind: "teer_kaman"; target: number }        // aim [3.7]
   | { kind: "shoot"; roles: string[] }            // name the role(s) [3.7]
-  | { kind: "say"; talk: Talk }                   // TALK — anyone, any time, never checked for truth (SITUATIONS.md §0)
+  | { kind: "say"; talk: Talk; re?: number }      // re: the card event this REACTS to (short words, its own beat) · TALK — anyone, any time, never checked for truth (SITUATIONS.md §0)
   | { kind: "dal_badal"; targets: number[]; keep?: Card } // keep: the one card you hold on to (owner 2026-11-23)
   | { kind: "pass" }                              // [2.5] play nothing
   | { kind: "give"; cards: Card[] }               // the 3 cards to pass — on your turn it is also PASS in one move (owner 2026-11-21)
@@ -93,7 +93,17 @@ export type Talk =
   | { t: "saw_role"; target: number; role: string }       // "My Kundli: Raju is Daku"
   | { t: "ask"; target: number; what: "role" | "stone" }  // "Raju, what is your role?" / "Raju, do you have a Stone?" (owner 2026-11-22)
   | { t: "retract"; target: number; what?: "stone" }     // "I take back what I said about Raju" (a public tag removed; what: "stone" = the No Stone tag)
-  | { t: "react"; emoji: React };
+  | { t: "react"; emoji: React }
+  // (owner 2026-12-11) REACTIONS to a card, said straight after it (short in the bubble: the spotlight shows who and which card)
+  | { t: "found"; target: number; what: Find }             // my Talashi on target: "Tunga Stone!" / "Nothing."
+  | { t: "got"; target: number; what: Find }               // the 2 cards I took from target: "Got Tunga Stone!" / "Got nothing."
+  | { t: "lost"; target: number; which?: "TUNGA_STONE" | "BHADRA_STONE"; how: "robbed" | "gone" }; // my Stone is with target now
+export type Find = "TUNGA_STONE" | "BHADRA_STONE" | "BOTH" | "DAL_BADAL" | "NOTHING";
+/** what a look at 2 cards found, in one word */
+export function findOf(cards: Card[]): Find {
+  const t = cards.includes("TUNGA_STONE"), b = cards.includes("BHADRA_STONE");
+  return t && b ? "BOTH" : t ? "TUNGA_STONE" : b ? "BHADRA_STONE" : cards.includes("DAL_BADAL") ? "DAL_BADAL" : "NOTHING";
+}
 
 export class RuleError extends Error {}
 
@@ -310,6 +320,8 @@ function closeVote(s: State) {
   // [5.2] the out player's cards go to the caller; the caller's own 3 go on to the next player (owner 2026-11-23)
   const victim = P(s, out);
   const own = [...P(s, caller).hand];
+  // (owner 2026-12-11) the caller sees the 2 cards taken (bots react: "Got Bhadra Stone!")
+  emit(s, [caller], "took", `You take ${victim.hand.map((c) => NAME[c]).join(" and ") || "nothing"} from ${victim.name}.`, { from: out, cards: [...victim.hand] });
   P(s, caller).hand.push(...victim.hand.splice(0));
   goOut(s, out, { kind: "passOwn", seat: caller, own });
 }
@@ -429,7 +441,7 @@ export function apply(state: State, seat: number, m: Move): State {
       // (owner 2026-11-17) as at the table: the target shows their role card to the SHOOTER ONLY, then the shooter says hit
       // or miss. The table never sees it — an out thief keeps the secret and can poison the game to the end.
       emit(s, [seat], "teer_kaman_shown", `${t.name} shows you their role card: ${t.role}.`, { target: t.seat, role: t.role });
-      if (hit) { const own = [...me.hand]; me.hand.push(...t.hand.splice(0)); goOut(s, t.seat, { kind: "passOwn", seat, own }); } // [5.3] own 3 go on, keep the 2 taken
+      if (hit) { const own = [...me.hand]; emit(s, [seat], "took", `You take ${t.hand.map((c) => NAME[c]).join(" and ") || "nothing"} from ${t.name}.`, { from: t.seat, cards: [...t.hand] }); me.hand.push(...t.hand.splice(0)); goOut(s, t.seat, { kind: "passOwn", seat, own }); } // [5.3] own 3 go on, keep the 2 taken
       else goOut(s, seat, { kind: "pileTo", from: seat }); // [5.3] [5.4] the shooter's 3 become the next player's pile
       return s;
     }
@@ -581,7 +593,7 @@ export function closeVoteNow(state: State): State {
 
 /** one entry point for every move, gifts included */
 export function move(s: State, seat: number, m: Move): State {
-  if (m.kind === "say") return say(s, seat, m.talk);
+  if (m.kind === "say") return say(s, seat, m.talk, m.re);
   const before = stoneSpots(s), n0 = s.events.length;
   const t = m.kind === "gift" ? gift(s, seat, m.to) : apply(s, seat, m);
   // what moved the Stones: a card played, a pass, a Bhukamp, or a vote / shot that put someone out (their cards go on)
@@ -613,7 +625,7 @@ export function canSpeak(s: State, seat: number): boolean {
 export function canReact(s: State, seat: number): boolean {
   const me = s.players[seat];
   if (!me || s.phase.kind === "over") return false;
-  return s.phase.kind === "vote" || me.alive;
+  return s.phase.kind === "vote" || me.alive || (s.phase.kind === "gift" && s.phase.seat === seat); // (2026-12-11) last words
 }
 
 /** ASKING FOR A CARD (owner 2026-11-22: "asking for specific cards also must be modelled"): a private whisper "Pass me
@@ -646,12 +658,12 @@ export function tell(state: State, from: number, to: number, talk: Talk): State 
 
 /** TALK: any time for people (owner 2026-12-09: "talk on your turn is a BOT rule, voice chat will always be on");
  *  bots wait for canSpeak. Checked for shape, never for truth. */
-export function say(state: State, seat: number, talk: Talk): State {
+export function say(state: State, seat: number, talk: Talk, re?: number): State {
   if (state.phase.kind === "over") throw new RuleError("The game is over");
   P(state, seat);
   if ("target" in talk) P(state, talk.target);
   const s = clone(state);
-  emit(s, "all", "say", `${P(s, seat).name}: ${talkText(s, seat, talk)}`, { seat, talk });
+  emit(s, "all", "say", `${P(s, seat).name}: ${re !== undefined ? shortText(s, seat, talk) : talkText(s, seat, talk)}`, { seat, talk, ...(re !== undefined ? { re } : {}) });
   return s;
 }
 export function talkText(s: State, seat: number, k: Talk): string {
@@ -672,6 +684,35 @@ export function talkText(s: State, seat: number, k: Talk): string {
       ? (k.target === seat ? "I take back what I said about my Stones." : `I take back what I said about ${n(k.target)}'s Stones.`)
       : k.target === seat ? "I take back what I said about me." : `I take back what I said about ${n(k.target)}.`;
     case "react": return ({ cry: "😭", cheer: "😁", shock: "😱", doubt: "🙄", angry: "😤", shh: "🤫" } as const)[k.emoji];
+    case "found": return `My Talashi on ${n(k.target)}: ${FIND_WORD[k.what]}.`;
+    case "got": return k.what === "NOTHING" ? `I got nothing from ${n(k.target)}.` : `I got ${FIND_WORD[k.what]} from ${n(k.target)}.`;
+    case "lost": return k.how === "robbed" ? `${n(k.target)} took my ${k.which ? NAME[k.which] : "Stone"}.` : `My ${k.which ? NAME[k.which] : "Stone"} went to ${n(k.target)}.`;
+  }
+}
+const FIND_WORD: Record<Find, string> = { TUNGA_STONE: "Tunga Stone", BHADRA_STONE: "Bhadra Stone", BOTH: "both Stones", DAL_BADAL: "Dal Badal", NOTHING: "nothing" };
+const THIEF_ROLES = new Set(["Chor", "Lootera", "Gunda", "Daku"]);
+/** (owner 2026-12-11: "text copy is still too long") a REACTION in 1-3 words: the spotlight already shows who and which card */
+export function shortText(s: State, seat: number, k: Talk): string {
+  const st = (w?: string) => (w ? NAME[w as Card] : "Stone");
+  switch (k.t) {
+    case "claim": {
+      if (!P(s, seat).alive) return `I was ${k.role}.`;
+      // just shuffled by a Dal Badal: "Now Teacher." / "Still Baba." against what I said before it
+      const ev = s.events, db = [...ev].reverse().find((e) => e.type === "dal_badal" && [(e.data as { seat: number }).seat, ...((e.data as { targets?: number[] }).targets ?? [])].includes(seat));
+      if (db && !ev.some((e) => e.n > db.n && e.type === "say" && (e.data as { seat?: number; talk?: Talk }).seat === seat && (e.data as { talk?: Talk }).talk?.t === "claim")) {
+        const before = [...ev].reverse().find((e) => e.n < db.n && e.type === "say" && (e.data as { seat?: number }).seat === seat && (e.data as { talk?: Talk }).talk?.t === "claim");
+        const was = (before?.data as { talk?: { role?: string } } | undefined)?.talk?.role;
+        if (was) return was === k.role ? `Still ${k.role}.` : `Now ${k.role}.`;
+      }
+      return `I'm ${k.role}!`;
+    }
+    case "saw_role": return `${k.role}${THIEF_ROLES.has(k.role) ? "!" : "."}`;
+    case "accuse": return k.role ? `${k.role}!` : talkText(s, seat, k);
+    case "found": return k.what === "NOTHING" ? "Nothing." : `${FIND_WORD[k.what][0].toUpperCase()}${FIND_WORD[k.what].slice(1)}!`;
+    case "got": return k.what === "NOTHING" ? "Got nothing." : `Got ${FIND_WORD[k.what]}!`;
+    case "lost": return k.how === "robbed" ? `My ${st(k.which)}!` : `${st(k.which)} to ${P(s, k.target).name.replace(/\s*🤖/u, "")}.`;
+    case "stone": return k.has && k.target !== seat ? `${st(k.which)} to ${P(s, k.target).name.replace(/\s*🤖/u, "")}.` : talkText(s, seat, k);
+    default: return talkText(s, seat, k);
   }
 }
 
@@ -699,4 +740,4 @@ export function view(s: State, seat: number) {
 }
 
 /** the secret results that may go to everyone once the game is over */
-const STORY_PRIVATE = new Set(["role", "kundli", "talashi", "stole", "robbed", "teer_kaman_shown", "bhukamp_got", "gave"]);
+const STORY_PRIVATE = new Set(["role", "kundli", "talashi", "stole", "robbed", "teer_kaman_shown", "bhukamp_got", "gave", "took"]);

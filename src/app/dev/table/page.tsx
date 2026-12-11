@@ -17,7 +17,7 @@
 //   ?phase=lobby  the waiting room (n seated, you host) — preview only, nothing is sent
 //   ?moment=tk|tkhit|dal  a Teer Kaman miss / hit, or a Dal Badal, 2.5 s after opening
 //   ?argue=1      an argument is on: role and Stone claims above the players who said them (&who=all: everyone talks)
-//   ?play=1       a whole bot game plays by itself, one move every 3.5 s (&seed=5, &from=20 starts at move 20, &hold=1 stays there, &seat=0 whose eyes)
+//   ?play=1       a whole bot game plays by itself, one move every 3.5 s (&seed=5, &from=20 starts at move 20 (&from=vote: just before the mandatory vote), &hold=1 stays there, &seat=0 whose eyes)
 //   ?long=1       the longest names allowed (12 letters)
 //   ?intro=1      the start of a game: Welcome film, who wins, roles in play (off by default in dev)
 //   ?phone=1      show it inside a true 442×884 phone frame (headless Chrome can't make a window that narrow)
@@ -111,6 +111,7 @@ export default function DevTable() {
   }, [n, onTurn, voting, q, phase]);
   // ?ask=role|stone (&priv=1): the player beside you asks you, out loud or by whisper (the answer panel)
   const askQ = q.get("ask") as "role" | "stone" | null, askPriv = q.get("priv") === "1";
+  const [openAt, setOpenAt] = useState(0);
   const [s, setS] = useState(() => {
     if (!askQ) return start.s;
     const from = (start.you + 1) % n;
@@ -126,7 +127,25 @@ export default function DevTable() {
       f.players.forEach((p, i) => { p.name = NAMES[i]; });
       for (const e of f.events) old.forEach((o, i) => { e.msg = e.msg.split(o).join(NAMES[i]); });
     }
-    let i = Number(q.get("from")) || 0;
+    // &from=vote: one move before the mandatory vote opens (its banner plays)
+    let i = q.get("from") === "vote" ? Math.max(0, frames.findIndex((f) => f.phase.kind === "vote" && f.phase.final) - 1) : Number(q.get("from")) || 0;
+    // &at=TALASHI|HERA_PHERI|KUNDLI|DAL_BADAL|HIT (2026-12-11): the first such card and its reactions, as the server sends
+    // them (one batch), then it holds — for checking the beats
+    const at = q.get("at");
+    if (at) {
+      const isCard = (e: State["events"][number]) => at === "HIT" ? e.type === "teer_kaman" && Boolean((e.data as { hit?: boolean }).hit)
+        : at === "DAL_BADAL" ? e.type === "dal_badal" : e.type === "play" && (e.data as { card?: string }).card === at;
+      const skip = Number(q.get("nth")) || 0;
+      const cards = frames.at(-1)!.events.filter(isCard), card = cards[Math.min(skip, cards.length - 1)];
+      if (card) {
+        const c = frames.findIndex((f) => f.events.some((e) => e.n === card.n));
+        const reN = frames.at(-1)!.events.filter((e) => e.type === "say" && (e.data as { re?: number }).re === card.n).map((e) => e.n);
+        const r = Math.max(c, ...reN.map((n) => frames.findIndex((f) => f.events.some((e) => e.n === n))));
+        // the table opens fresh on the move before (so the past stays quiet), then the card and its reactions arrive
+        const t1 = setTimeout(() => { setS(frames[c - 1]); setOpenAt((k) => k + 1); }, 0), t2 = setTimeout(() => setS(frames[r]), 1500);
+        return () => { clearTimeout(t1); clearTimeout(t2); };
+      }
+    }
     const step = () => { if (frames[i]) setS(frames[i++]); };
     const first = setTimeout(step, 0), id = q.get("hold") ? undefined : setInterval(step, 3500);
     return () => { clearTimeout(first); clearInterval(id); };
@@ -272,7 +291,7 @@ export default function DevTable() {
   const end = s.phase.kind === "over" ? <EndSheet view={view(s, start.you) as TableView} host hostName="" next={null} busy={false} error={null} onAgain={() => {}} onFollow={() => {}} /> : null;
   return (
     <>
-    <Table bots={q.get("coach") ? start.s.players.map((p) => p.seat).filter((x) => x !== start.you) : []} intro={q.get("intro") === "1"} view={withChat(tally ? { ...(view(s, start.you) as TableView), events: [...(view(s, start.you) as TableView).events, tally] } : view(s, start.you) as TableView)} deadline={deadline} now={now} initialOpen={open} initialBox={q.get("box") ? Number(q.get("box")) : null}
+    <Table key={openAt} bots={q.get("coach") ? start.s.players.map((p) => p.seat).filter((x) => x !== start.you) : []} intro={q.get("intro") === "1"} view={withChat(tally ? { ...(view(s, start.you) as TableView), events: [...(view(s, start.you) as TableView).events, tally] } : view(s, start.you) as TableView)} deadline={deadline} now={now} initialOpen={open} initialBox={q.get("box") ? Number(q.get("box")) : null}
       onWhisper={(to, text) => add({ to: "all", type: "whisper", msg: text, data: Array.isArray(to) ? { seat: start.you, group: [start.you, ...to].sort((x, y) => x - y) } : { seat: start.you, to } })}
       onAnnounce={async (about, text) => add({ to: "all", type: "announce", msg: text, data: { seat: start.you, about } })} onChat={(text) => add({ to: "all", type: "say", msg: `${start.s.players[start.you].name}: ${text}`, data: { seat: start.you } })} onTell={async (to, talk) => { try { setS((x) => tell(x, start.you, to, talk)); } catch (e) { alert((e as Error).message); } return true; }}
       onMove={(m) => { try { setS(move(s, start.you, m)); } catch (e) { alert((e as Error).message); } }} />

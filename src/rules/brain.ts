@@ -11,7 +11,7 @@
 import { next } from "./rng";
 import { canReact, canSpeak,
   type Action, type Ballot, type Card, canDalBadal, closeVoteNow, isStone, living, type Move, move, newGame, nextLiving, type Side,
-  type State, type Talk, tkRoles, waitingOn, ask, tell, prevLiving, type Dir,
+  type State, type Talk, tkRoles, waitingOn, ask, tell, prevLiving, type Dir, findOf, type Find,
 } from "./game";
 
 const THIEF_ROLES = ["Chor", "Lootera", "Gunda", "Daku"];
@@ -150,6 +150,8 @@ export class Brain {
   /** (owner 2026-12-09 "bots should defend the accusations too") accusations against me not yet answered: kept until
    *  I may speak (my turn, a vote), then answered — before, an answer off my turn was dropped */
   owed = new Map<number, "role" | "stone">();
+  /** the accuser I still name back after my own answer went out (defend) */
+  backAt: number | null = null;
   private iAccused = new Set<number>();
   took: Record<number, { from: number; which: Card | "STONE" }> = {};
   /** the big plays I have already made with what I know (said once each) */
@@ -180,6 +182,10 @@ export class Brain {
   /** REACTIONS (owner 2026-12-10): what it says back to any action card aimed at it — these go out
    *  any time (canReact), like a defence; everything else it says (out) waits for its own turn (canSpeak) */
   react: Talk[] = [];
+  /** (owner 2026-12-11) REACTIONS to a card, said straight after it, each its own beat: re = the card's event */
+  beats: { talk: Talk; re: number }[] = [];
+  private cardAt = -1; private quake = false; private tkHit = false;
+  private beat(t: Talk) { if (this.beats.filter((x) => x.re === this.cardAt).length < 2) this.beats.push({ talk: t, re: this.cardAt }); }
   /** verdicts that needed my hand at the time (a Talashi claim about me), by event number: given (a rebuilt bot) and made */
   notes = new Map<number, boolean>();
   noted: [number, boolean][] = [];
@@ -228,21 +234,20 @@ export class Brain {
    *  and the accuser named back (a villager names back one it doesn't trust; a thief any non-partner). At most 2 lines. */
   defend(s: State): Talk[] {
     const me = this.me(s);
-    if (!me.alive || !this.owed.size) return [];
-    const out: Talk[] = [];
+    if (!me.alive) return [];
+    // (owner 2026-12-11, game VXPSY) my own line went out: now the accuser, named back with a thief role
+    if (!this.owed.size) {
+      const x = this.backAt;
+      if (x === null || !s.players[x]?.alive || this.iAccused.has(x)) return [];
+      const partner = this.known[x] !== undefined && sideOf(this.known[x]) === "T";
+      return (this.side(s) === "V" ? !this.trusts(s, x) : !partner) ? [{ t: "accuse", target: x }] : [];
+    }
     const mine = this.side(s), holds = me.hand.some(isStone);
-    let from = -1;
     for (const [x, kind] of this.owed) {
       if (!s.players[x]?.alive) continue;
-      if (kind === "stone" && (mine === "T" || !holds)) out.push({ t: "stone", target: this.seat, has: false });
-      else if (!out.some((t) => t.t === "claim")) out.push(this.selfLine(s));
-      from = x; break;
+      return [kind === "stone" && (mine === "T" || !holds) ? { t: "stone", target: this.seat, has: false } : this.selfLine(s)];
     }
-    if (from >= 0) {
-      const partner = this.known[from] !== undefined && sideOf(this.known[from]) === "T";
-      if (mine === "V" ? !this.trusts(s, from) : !partner) out.push({ t: "accuse", target: from });
-    }
-    return out.slice(0, 2);
+    return [];
   }
   trusts(s: State, x: number): boolean { return this.known[x] ? sideOf(this.known[x]) === this.side(s) : this.side(s) === "V" && this.p(s)[x] < this.trust(0.15); }
   /** (kept 2026-11-23, off with BRAIN_TRY=-R) "below x is someone I trust" was tuned at 5 players (an unknown seat = 25% thief). At 12 players an
@@ -346,35 +351,41 @@ export class Brain {
       const actor = d.seat as number | undefined;
       let target = d.target as number | undefined;
       if ((e.type === "play" || e.type === "dal_badal") && actor === this.turnOf) this.turnPlayed = true;
+      if (e.to === "all" && ["play", "teer_kaman", "dal_badal", "tally", "out"].includes(e.type)) this.cardAt = e.n;
+      if (e.type === "play" && d.card === "BHUKAMP") this.quake = true;
+      if (e.type === "teer_kaman") this.tkHit = Boolean(d.hit);
       if (EXP.includes("W") && e.to === "all") this.follow(e.type, d, actor, (s.players[this.seat]?.hand ?? []).filter(isStone).length);
       switch (e.type) {
         case "turn": this.turns++; this.fade(); this.turnOf = actor ?? -1; this.turnPlayed = false; break;
-        case "role": this.known[this.seat] = d.role as string; this.setFact(this.seat, d.side as Side); break;
+        case "role": this.known[this.seat] = d.role as string; this.setFact(this.seat, d.side as Side);
+          // (owner 2026-12-11) shuffled by a Dal Badal: "Now Teacher." / "Still Baba." at once
+          if (this.db && e.n > this.db.at && this.db.seats.includes(this.seat) && s.players[this.seat]?.alive) this.beat(this.selfLine(s));
+          break;
         case "kundli": case "teer_kaman_shown": {
           const role = d.role as string;
           this.known[target!] = role;
           this.setFact(target!, sideOf(role));
           // (owner 2026-11-21, game NRMFZ: two villagers did a Kundli and neither said a word) a Kundli ALWAYS gets a word
-          if (e.type === "kundli" && (EXP.includes("K") || next(r) < this.talky)) this.speakAboutRole(s, target!, role, r);
+          if (e.type === "kundli" && (EXP.includes("K") || next(r) < this.talky)) {
+            // (owner 2026-12-11) the first word about it is a REACTION: said at once, its own beat
+            const k0 = this.out.length;
+            this.speakAboutRole(s, target!, role, r);
+            if (this.out.length > k0) { const [t] = this.out.splice(k0, 1); this.beat(t); }
+          }
+          // (owner 2026-12-11) the shooter says what the card showed: a hit is public anyway; a missed thief may frame
+          if (e.type === "teer_kaman_shown") {
+            const lie = !this.tkHit && this.side(s) === "T" && sideOf(role) === "V" && next(r) < this.skill.lies ? this.thiefGuess(s, target!) : null;
+            this.beat({ t: "saw_role", target: target!, role: lie ?? role });
+          }
           break;
         }
         case "talashi": {
           const cards = d.cards as Card[];
           this.stone[target!] = cards.some(isStone) ? 1 : 0;
           if (cards.some(isStone)) this.sawStone[target!] = cards.find(isStone)!; else delete this.sawStone[target!];
-          if (next(r) < this.rate("blurt")) { // [23]
-            const mine = this.side(s), pr = this.p(s)[target!];
-            // BOT_LOGIC §3: a villager says what it saw (unless it exposes a likely friend's Stone); a thief says
-            // "no Stone" either way — it wants the Stone for itself
-            if (mine === "V" && !(cards.some(isStone) && pr < 0.25 && this.skill.name !== "casual")) this.out.push({ t: "saw_cards", target: target!, cards });
-            if (mine === "T" && cards.some(isStone) && next(r) < this.skill.lies) this.out.push({ t: "saw_cards", target: target!, cards: cards.filter((c) => !isStone(c)) });
-          } else if (this.tells.length < 2) {
-            // (owner 2026-12-06: "a person can whisper I found a Stone after Talashi") not said out loud: whispered to the
-            // player I trust most, anywhere at the table — a villager to a trusted villager, a thief to a known partner
-            const friend = living(s).map((q) => q.seat).filter((x) => x !== this.seat && x !== target && this.trusts(s, x))
-              .sort((a, b) => this.p(s)[a] - this.p(s)[b])[0];
-            if (friend !== undefined) this.tells.push({ to: friend, talk: { t: "saw_cards", target: target!, cards } });
-          }
+          // (owner 2026-12-11 "after Talashi the bot should say it found a Stone, nothing, or Dal Badal") always, at once:
+          // a villager says the truth; a thief hides a Stone it wants (or a Dal Badal), now and then frames a villager
+          this.beat({ t: "found", target: target!, what: this.cover(s, findOf(cards), r, target!) });
           break;
         }
         case "play": {
@@ -404,10 +415,12 @@ export class Brain {
             if (lost && this.sideThen(s) === "V") this.weigh("robbed", (h) => (this.isT(h, by) ? 2 : 1));
             // (owner 2026-12-10) the game tags nothing on a Hera Pheri: a robbed villager marks it, as a player would —
             // "X has the Tunga Stone", "I have no Stone"
-            if (lost && this.sideThen(s) === "V") for (const c of (d.cards as Card[]).filter(isStone)) {
-              this.out.push({ t: "stone", target: by, has: true, which: c }, { t: "stone", target: this.seat, has: false });
+            // (owner 2026-12-11) at once, its own beat: "My Tunga Stone!" then the robber's role
+            const which = (d.cards as Card[]).find(isStone) as "TUNGA_STONE" | "BHADRA_STONE" | undefined;
+            if (lost && (this.sideThen(s) === "V" || next(r) < this.talky)) {
+              this.beat({ t: "lost", target: by, which, how: "robbed" });
+              if (this.p(s)[by] > 0.2 || this.side(s) === "V") this.beat({ t: "accuse", target: by });
             }
-            if (lost && next(r) < this.talky) { this.out.push({ t: "react", emoji: "cry" }); if (this.p(s)[by] > 0.2 || this.side(s) === "V") this.out.push({ t: "accuse", target: by }); }
           }
           break;
         }
@@ -451,13 +464,20 @@ export class Brain {
           }
           break;
         }
-        case "bhukamp_done": this.sawStone = {}; break; // everyone passed a card: what I saw may have moved
+        case "bhukamp_done": this.sawStone = {}; this.quake = false; break; // everyone passed a card: what I saw may have moved
         case "gave": { // only I know what I passed; a Stone in it = I know where it is
           const st = (d.cards as Card[]).filter(isStone);
           if (st.length && typeof d.to === "number") { this.stoneWent[d.to] = st; this.stone[d.to] = 1; }
+          // (owner 2026-12-11) a Bhukamp took my Stone: a villager says where it went
+          if (st.length && this.quake && typeof d.to === "number" && this.side(s) === "V") this.beat({ t: "lost", target: d.to, which: st[0] as "TUNGA_STONE", how: "gone" });
           break;
         }
-        case "stole": if ((d.cards as Card[]).some(isStone) && next(r) < this.talky * 0.4) this.out.push({ t: "react", emoji: "cheer" }); break;
+        case "stole": case "took": { // (owner 2026-12-11) the 2 cards I took: "Got Tunga Stone!" / "Got nothing."
+          const from = (e.type === "stole" ? d.target : d.from) as number;
+          const what = findOf(d.cards as Card[]);
+          this.beat({ t: "got", target: from, what: this.side(s) === "T" ? (what === "DAL_BADAL" || (what !== "NOTHING" && next(r) < this.skill.lies) ? "NOTHING" : what) : what });
+          break;
+        }
         case "dal_badal": {
           // the thief showed its role card, then 4 role cards were shuffled: spread every placement over every deal
           const seats = [actor!, ...(d.targets as number[])];
@@ -527,7 +547,9 @@ export class Brain {
           }
           break;
         }
-        case "out": { this.lastOut = (d.seat as number) ?? null; this.outAt = e.n; if (this.lastOut !== null) this.gone.add(this.lastOut); break; }
+        case "out": { this.lastOut = (d.seat as number) ?? null; this.outAt = e.n; if (this.lastOut !== null) this.gone.add(this.lastOut);
+          if (actor === this.seat) this.beat(this.selfLine(s)); // (owner 2026-12-11) last words: "I was Baba."
+          break; }
         case "whisper_seen": {
           // [evidence] two players whispering again and again may be a pair (mild: villager neighbours whisper too)
           const a = actor, b = d.to as number | undefined;
@@ -541,7 +563,11 @@ export class Brain {
         case "say": {
           // (owner 2026-11-22, game KU7KB: "I am Baba" x12) the server rebuilds a bot every call, so what I already
           // said comes back from the log — each "say once" line stays once
-          if (actor === this.seat) { this.markSaid(d.talk as Talk); this.noteAnswer(d.talk as Talk, e.n); this.owed.clear();
+          if (actor === this.seat) { this.markSaid(d.talk as Talk); this.noteAnswer(d.talk as Talk, e.n);
+            const kt = (d.talk as Talk).t;
+            if (this.owed.size && (kt === "claim" || kt === "stone")) this.backAt = [...this.owed.keys()].find((x) => s.players[x]?.alive) ?? null;
+            if (kt === "accuse" && (d.talk as { target: number }).target === this.backAt) this.backAt = null;
+            this.owed.clear();
             if ((d.talk as Talk).t === "accuse") this.iAccused.add((d.talk as { target: number }).target); break; }
           if (actor === undefined) break;
           const k = d.talk as Talk;
@@ -577,7 +603,7 @@ export class Brain {
       if (this.firstHunch === x) this.firstHunch = null;
     }
     if (seats.includes(this.seat)) {
-      this.myClaim = null; this.accusedMe = {}; this.owed.clear(); this.askedMe = [];
+      this.myClaim = null; this.accusedMe = {}; this.owed.clear(); this.backAt = null; this.askedMe = [];
       this.played.delete("claim"); delete this.answeredAt.role;
     }
   }
@@ -674,7 +700,26 @@ export class Brain {
     return x !== undefined && this.saidSince(s, since, (t) => t.t === "claim" && t.role === me.role) ? { t: "accuse", target: x } : null;
   }
 
-  private hear(s: State, from: number, k: Talk, target: number | undefined, n: number, r: R) {
+  /** what a thief says it found: hides a Stone it wants (or a Dal Badal), now and then frames a villager */
+  private cover(s: State, what: Find, r: R, target: number): Find {
+    if (this.side(s) !== "T") return what;
+    if (what === "DAL_BADAL") return "NOTHING";
+    if (what !== "NOTHING") return next(r) < this.skill.lies ? "NOTHING" : what;
+    return next(r) < this.skill.lies * 0.2 && this.p(s)[target] < 0.4 ? "TUNGA_STONE" : "NOTHING";
+  }
+
+  private hear(s: State, from: number, k: Talk, target: number | undefined, n: number, r: R): void {
+    // (2026-12-11) the reaction lines read as the Stone words they are
+    const W: Record<Find, Card[]> = { TUNGA_STONE: ["TUNGA_STONE"], BHADRA_STONE: ["BHADRA_STONE"], BOTH: ["TUNGA_STONE", "BHADRA_STONE"], DAL_BADAL: ["DAL_BADAL"], NOTHING: [] };
+    if (k.t === "found") return this.hear(s, from, { t: "saw_cards", target: k.target, cards: W[k.what] }, k.target, n, r);
+    if (k.t === "got") {
+      const st = W[k.what].filter(isStone) as ("TUNGA_STONE" | "BHADRA_STONE")[];
+      return this.hear(s, from, st.length ? { t: "stone", target: from, has: true, which: st.length === 1 ? st[0] : undefined } : { t: "stone", target: from, has: false }, from, n, r);
+    }
+    if (k.t === "lost") {
+      this.hear(s, from, { t: "stone", target: k.target, has: true, which: k.which }, k.target, n, r);
+      return this.hear(s, from, { t: "stone", target: from, has: false }, from, n, r);
+    }
     const lieCaught = () => { this.liars.add(from); this.weigh("small", (h) => (this.isT(h, from) ? 1 : 0.15)); };
     const catches = this.roll(`lie:${n}`) < this.rate("lieCatch"); // [72] a provable lie is caught only so often
     switch (k.t) {
@@ -829,12 +874,39 @@ export class Brain {
     if (k.t === "ask") { this.played.add(`asked:${k.what}:${k.target}`); this.played.add(`askq:${this.atRound}`); }
   }
 
-  /** (owner 2026-11-22, game KU7KB: "bots reveal roles publicly and thieves use it") a player speaking for itself says
-   *  only its SIDE, never its role — a villager role said out loud is a free Teer Kaman name. A thief says the same. */
-  selfLine(s?: State): Talk {
-    // experiment r: a villager under fire names its own role (one line, once — it is said only when accused or aimed at)
-    if (TRY.includes("r") && s && this.side(s) === "V") return { t: "claim", role: this.me(s).role };
-    return { t: "vouch", target: this.seat };
+  /** (owner 2026-12-11, game VXPSY: "why generic") a player speaking for itself names a ROLE: a villager its own, a thief
+   *  the village role it already claimed or a free one. (Was "I am with the village" since 2026-11-22.) */
+  selfLine(s: State): Talk {
+    if (this.side(s) === "V") return { t: "claim", role: this.me(s).role };
+    return { t: "claim", role: this.myClaim && sideOf(this.myClaim) === "V" ? this.myClaim : this.fakeRole(s) };
+  }
+
+  /** a thief role to name for x: the one I know, else one in play that I don't know to be someone else's (never my own) */
+  thiefGuess(s: State, x: number): string | undefined {
+    if (this.known[x] && sideOf(this.known[x]) === "T") return this.known[x];
+    const mine = this.me(s).role, taken = Object.entries(this.known).filter(([k]) => Number(k) !== x).map(([, r]) => r);
+    const free = [...new Set(s.rolesInPlay)].filter((r) => sideOf(r) === "T" && r !== mine && !taken.includes(r));
+    // the thief role the table last named for x, out loud: the same word, so the argument stays about one name
+    for (let i = s.events.length - 1; i >= 0; i--) {
+      const e = s.events[i], d = (e.data ?? {}) as { talk?: Talk; about?: number; tag?: { role?: string } };
+      if (e.to !== "all") continue;
+      const named = e.type === "say" && d.talk?.t === "accuse" && d.talk.target === x ? d.talk.role : e.type === "announce" && d.about === x ? d.tag?.role : undefined;
+      if (named && free.includes(named)) return named;
+    }
+    return free.length ? free[Math.floor(this.roll(`as:${x}`) * free.length)] : undefined;
+  }
+
+  /** (owner 2026-12-11) EXACT WORDS: every bot line names a role or says nothing about one. "X is a thief" gets a thief
+   *  role; "I am with the village" becomes "I am <role>"; "X is with the village" is said only as a Kundli the bot saw
+   *  (a villager), else dropped. Every place a bot speaks goes through here. */
+  exact(s: State, t: Talk): Talk | null {
+    if (t.t === "accuse" && !t.role && t.target !== this.seat) { const role = this.thiefGuess(s, t.target); return role ? { ...t, role } : null; }
+    if (t.t === "vouch") {
+      if (t.target === this.seat) return this.selfLine(s);
+      const k = this.known[t.target];
+      return this.side(s) === "V" && k && sideOf(k) === "V" ? { t: "saw_role", target: t.target, role: k } : null;
+    }
+    return t;
   }
 
   fakeRole(s: State, not?: string): string {
@@ -1199,7 +1271,10 @@ function chooseTurn(b: Brain, s: State, r: R): Move {
   if (pair("FAISLA") && !sits("FAISLA") && (confident || stoneThief || (late && next(r) < 0.5 + 0.4 * press) || next(r) < b.rate("faislaEarly"))) return { kind: "play", card: "FAISLA" };
   const qw = (x: number) => (EXP.includes("X") ? (b.quiet[x] ?? 0) * 0.08 : 0); // the quiet-pass tell
   if (pair("KUNDLI")) { const unk = o.filter((x) => !b.known[x]); if (unk.length) return { kind: "play", card: "KUNDLI", target: argmax(unk, (x) => p[x] * (1 - p[x]) + qw(x) + next(r) * 0.05) }; }
-  if (pair("TALASHI")) { const unk = o.filter((x) => b.stone[x] === undefined || (b.stone[x]! > 0 && b.stone[x]! < 1)); if (unk.length) return { kind: "play", card: "TALASHI", target: argmax(unk, (x) => (mine === "V" ? p[x] : 1 - p[x]) + qw(x) + next(r) * 0.2) }; }
+  if (pair("TALASHI")) { const unk = o.filter((x) => b.stone[x] === undefined || (b.stone[x]! > 0 && b.stone[x]! < 1)); if (unk.length) return { kind: "play", card: "TALASHI", target: argmax(unk, (x) => (b.stone[x] ?? 2 / b.n) + 0.5 * (mine === "V" ? p[x] : 1 - p[x]) + qw(x) + next(r) * 0.1) }; }
+  // (owner 2026-12-11, game VXPSY) Talashi is for finding a Stone: aim it where a Stone may be (Stone odds first, then
+  // suspicion). A player who just played a pair holds 2 fresh cards = Stone odds 0 (follow()), so is never picked;
+  // one who took cards (Faisla caller, Teer Kaman hit, Hera Pheri) keeps the odds of what they took
   // (owner 2026-11-21, game NRMFZ: a bot held two Teer Kamans all game and never shot) a pair is a weapon: fire it when
   // the chance of a HIT is real — sooner in the last round, when a kept pair is a wasted pair
   if (pair("TEER_KAMAN") && EXP.includes("T")) {
@@ -1515,7 +1590,7 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
   const bots = s.players.map((p) => new Brain(p.seat, typeof skill === "function" ? skill(p.seat) : skill, talkyOf(p.name), s));
   for (const b of bots) {
     b.read(s, r);
-    if (next(r) < 0.3 && canSpeak(s, b.seat)) s = move(s, b.seat, { kind: "say", talk: b.selfLine() });
+    if (next(r) < 0.3 && canSpeak(s, b.seat)) s = move(s, b.seat, { kind: "say", talk: b.selfLine(s) });
   }
   let steps = 0, turns = 0, lastBig = -1;
   while (s.phase.kind !== "over" && steps++ < 4000) {
@@ -1527,8 +1602,10 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
     // ONE VOICE AT A TIME, exactly as the server (owner 2026-11-23): one line out loud and at most one whisper per move
     const said: { seat: number; talk: Talk; prio: number }[] = [];
     const priv: (() => State)[] = [], urgent: (() => State)[] = [];
+    const beats: { seat: number; talk: Talk; re: number }[] = [];
     for (const b of bots) {
       b.read(s, r);
+      beats.push(...b.beats.splice(0).map((x) => ({ seat: b.seat, ...x })));
       b.hunch(s, r, fresh);
       if (EXP.includes("S")) b.scheme(s, r);
       // (owner 2026-12-09) only who may talk now talks (canSpeak); the rest is dropped, exactly as the server
@@ -1536,21 +1613,25 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
       // (owner 2026-12-10) REACTIONS any time: answering an accusation, answering a card aimed at it; accusing,
       // announcing, whispering only on its own turn — exactly as the server
       const reacts = b.react.splice(0);
+      // (owner 2026-12-11) every line goes through exact(): a role named, never "a thief" / "with the village"
+      const add = (talk: Talk, prio: number) => { const t = b.exact(s, talk); if (t && !saidJust(s, b.seat, t)) said.push({ seat: b.seat, talk: t, prio }); };
       if (canReact(s, b.seat)) {
         const owes = b.afterShuffle(s);
-        if (owes) said.push({ seat: b.seat, talk: owes, prio: 7 });
+        if (owes) add(owes, 7);
         const mineIs = b.counter(s);
-        if (mineIs) said.push({ seat: b.seat, talk: mineIs, prio: 6 });
-        for (const t of b.defend(s)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) + 3 });
-        for (const t of reacts.filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) + 2 });
+        if (mineIs) add(mineIs, 6);
+        for (const t of b.defend(s)) add(t, talkPriority(s, b.seat, t) + 3);
+        for (const t of reacts.filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) add(t, talkPriority(s, b.seat, t) + 2);
       }
       if (!canSpeak(s, b.seat)) continue;
       const found = b.foundStone(s);
-      if (found) said.push({ seat: b.seat, talk: found, prio: 5 });
-      for (const t of outs.filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) said.push({ seat: b.seat, talk: t, prio: talkPriority(s, b.seat, t) });
-      for (const a of asks) { const at = s; priv.push(() => ask(at, b.seat, a.to, a.card)); }
-      for (const w of tells) { const at = s; (desperate(s, b.seat) ? urgent : priv).push(() => tell(at, b.seat, w.to, w.talk)); }
+      if (found) add(found, 5);
+      for (const t of outs.filter((t) => worthSaying(s, b.seat, t)).slice(0, 2)) add(t, talkPriority(s, b.seat, t));
+      for (const a of asks) { priv.push(() => ask(s, b.seat, a.to, a.card)); }
+      for (const w of tells) { const wt = b.exact(s, w.talk); if (wt) (desperate(s, b.seat) ? urgent : priv).push(() => tell(s, b.seat, w.to, wt)); }
     }
+    s = sayBeats(s, beats, (seat, t) => bots[seat].exact(s, t));
+    if (s.phase.kind === "over") break;
     if (priv.length) { try { s = priv[Math.floor(next(r) * priv.length)](); } catch { /* seats moved */ } }
     for (const w of urgent.splice(0, 2)) { if (s.phase.kind === "over") break; try { s = w(); } catch { /* seats moved */ } } // desperate: they whisper too
     if (said.length && (s.phase as { kind: string }).kind !== "over") {
@@ -1567,13 +1648,13 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
         if (b.seat in s.phase.ballots || !canSpeak(s, b.seat)) continue;
         b.read(s, r);
         const t = s.phase.final && EXP.includes("5") ? lastWord(b, s) : voteEvidence(b, s);
-        if (t) { s = move(s, b.seat, { kind: "say", talk: t }); lines++; }
+        const te = t && b.exact(s, t); if (te) { s = move(s, b.seat, { kind: "say", talk: te }); lines++; }
       }
     }
     if (s.phase.kind === "aim") {
       const tb = bots[s.phase.target];
       if (next(r) < 0.7 && !s.events.slice(-4).some((e) => e.type === "say" && (e.data as { seat: number }).seat === tb.seat))
-        s = move(s, tb.seat, { kind: "say", talk: tb.selfLine() });
+        s = move(s, tb.seat, { kind: "say", talk: tb.selfLine(s) });
     }
     if (s.phase.kind === "vote" && !waitingOn(s).length) {
       // the open vote: everyone sees the count and may swing (a few rounds of looking again), then the clock closes it
@@ -1588,7 +1669,7 @@ export function playGame(n: number, seed: number, skill: Skill | ((seat: number)
     if (s.phase.kind === "turn") turns++;
     if (probe) probe(s, bots);
     const m = decide(bots[who], s, r);
-    const pre = beforeMove(bots[who], s, m);
+    const pre0 = beforeMove(bots[who], s, m), pre = pre0 && bots[who].exact(s, pre0);
     if (pre) s = move(s, who, { kind: "say", talk: pre });
     s = move(s, who, m);
   }
@@ -1642,6 +1723,27 @@ export function desperate(s: State, seat: number): boolean {
 
 /** FEWER WORDS (owner 2026-12-08: "bots talk a lot, that's the problem"): a bot says at most ONE line out loud per round,
  *  never the same line twice in a game, and no reactions — except the last round's "my Kundli caught a thief" (prio 4). */
+/** (owner 2026-12-11 "each reaction must be a beat") the reactions to the card just played, in order — the card's
+ *  player first, then whoever it hit (at most 4) — each its own line, linked to the card (`re`) so the table gives it a beat */
+export function sayBeats(s: State, lines: { seat: number; talk: Talk; re: number }[], exact: (seat: number, t: Talk) => Talk | null): State {
+  const actorOf = (n: number) => (s.events.find((e) => e.n === n)?.data as { seat?: number } | undefined)?.seat;
+  const order = [...lines].sort((a, b) => a.re - b.re || Number(a.seat !== actorOf(a.re)) - Number(b.seat !== actorOf(b.re)));
+  let said = 0;
+  for (const l of order) {
+    if (s.phase.kind === "over" || said >= 4) break; // a Dal Badal moves 4 cards: each of the 4 may answer
+    const t = exact(l.seat, l.talk);
+    if (!t) continue;
+    try { s = move(s, l.seat, { kind: "say", talk: t, re: l.re }); said++; } catch { /* the seats moved */ }
+  }
+  return s;
+}
+
+/** the same words from the same player a moment ago (a reaction already said it): not again */
+export function saidJust(s: State, seat: number, t: Talk): boolean {
+  const k = JSON.stringify(t);
+  return s.events.slice(-12).some((e) => e.type === "say" && (e.data as { seat?: number }).seat === seat && JSON.stringify((e.data as { talk?: Talk }).talk) === k);
+}
+
 export function worthSaying(s: State, seat: number, t: Talk): boolean {
   if (t.t === "react") return false;
   const same = (k: Talk) => JSON.stringify(k) === JSON.stringify(t);

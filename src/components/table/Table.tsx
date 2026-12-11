@@ -11,7 +11,7 @@ import { type Card, type Move, type Talk } from "@/rules/game";
 import type { TableView } from "@/server/game";
 import { Centre } from "./Centre";
 import { RolesSheet } from "./RolesSheet";
-import { FlyingCard, LightPools, useSpotlight } from "./Spotlight";
+import { beatStarted, FlyingCard, LightPools, useSpotlight } from "./Spotlight";
 import { Altar } from "./Altar";
 import { notes as knownNotes } from "./knowledge";
 import { SecretLayer } from "./SecretLayer";
@@ -231,6 +231,8 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
   for (const e of view.events) {
     const d = (e.data ?? {}) as { seat?: number };
     if ((e.type !== "announce" && e.type !== "say" && e.type !== "chat") || typeof d.seat !== "number" || !e.msg || e.n <= openedAt) continue;
+    // (owner 2026-12-11) a reaction waits for its beat: the bubble pops when the spotlight reaches it
+    if (typeof (d as { re?: number }).re === "number" && !beatStarted(e.n)) continue;
     const k = `${e.n}:s`;
     if (!HEARD.has(k) && t !== null) HEARD.set(k, t);
     if (t === null || t - (HEARD.get(k) ?? 0) >= SAY_MS) continue;
@@ -280,12 +282,14 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
   };
   // (owner 2026-12-10 "after that convert into unread msg notification like 1 above them") words pop up above the speaker for
   // SAY_MS, at most 2 speakers at once; then they are a number on that player, and tapping them shows the message
+  // (owner 2026-12-11) a reaction not yet at its beat is not heard yet: not in the bubble, not below the player
+  const heard = view.events.filter((e) => !(e.type === "say" && typeof (e.data as { re?: number } | undefined)?.re === "number" && !beatStarted(e.n)));
   const live: ReturnType<typeof liveWords> = view.phase.kind === "over" ? {} : {
-    ...Object.fromEntries(Object.entries(liveWords({ events: view.events.filter((e) => (e.data as { seat?: number } | undefined)?.seat !== you || e.type === "turn") }, 1, 2)).filter(([k]) => saying[Number(k)])),
-    ...(saying[you] ? { [you]: liveWords(view, 1)[you] ?? [] } : {}), // your own words don't take one of the 2 places
+    ...Object.fromEntries(Object.entries(liveWords({ events: heard.filter((e) => (e.data as { seat?: number } | undefined)?.seat !== you || e.type === "turn") }, 1, 2)).filter(([k]) => saying[Number(k)])),
+    ...(saying[you] ? { [you]: liveWords({ ...view, events: heard }, 1)[you] ?? [] } : {}), // your own words don't take one of the 2 places
   };
   // a player's own claim comes down below them when their bubble ends; what it says about others shows at once
-  const { below } = whoTheyMightBe(view.events, names, you, Object.fromEntries(Object.entries(saying).filter(([k]) => live[Number(k)]?.length).map(([k, s]) => [k, s.key])));
+  const { below } = whoTheyMightBe(heard, names, you, Object.fromEntries(Object.entries(saying).filter(([k]) => live[Number(k)]?.length).map(([k, s]) => [k, s.key])));
   // A QUESTION PUT TO YOU (owner 2026-11-23): the latest "what is your role?" / "do you have a Stone?" this round that you
   // haven't answered (said or whispered a role or a Stone after it) or closed
   const asked = (() => {
@@ -368,7 +372,7 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
         <Altar view={view} go={!replaying} />
         {view.phase.kind === "over" && replaying && <StoneReplay key={replayKey} view={view} onDone={endReplay} />}
         {!chatShown && !starting && <Centre view={view} now={t} words={words} askSide={askSide} onRoles={() => { play("tap"); setRolesOpen(true); }} />}
-        <Seats below={chatShown || starting ? {} : below} clock={!starting && left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={chatShown ? {} : doing} thinking={chatShown ? null : spot || starting ? null : thinking} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} live={starting || spot || chatShown ? {} : live} saying={saying}
+        <Seats below={chatShown || starting ? {} : below} clock={!starting && left !== null && view.phase.kind !== "vote" ? { left, total } : null} spot={spot?.seats ?? null} lit={lit} players={view.players} you={you} myRole={me?.role ?? null} active={activeSeats(view)} reveal={view.phase.kind === "over"} picked={picking && tapping ? picking : open || giving ? picked : []} talking={voice?.talking} muted={voice?.muted} doing={chatShown ? {} : doing} thinking={chatShown ? null : spot || starting ? null : thinking} notes={knownNotes(view.events, you)} whispering={whispering} unread={unread} live={starting || chatShown ? {} : spot ? Object.fromEntries(Object.entries(live).filter(([k]) => spot.speaker !== undefined && spot.seats.includes(Number(k)))) : live} saying={saying}
           onSeat={!open && !giving && up.length === 0 ? (s) => { // (owner 2026-12-07) seats stay tappable in a vote: announce from there
             play("tap");
             // making a group: a tap adds or removes a living player

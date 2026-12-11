@@ -29,6 +29,9 @@ export function short(k: Talk): string {
     case "saw_cards": return `saw_cards ${who(k.target)} ${k.cards.join("+")}`;
     case "retract": return `retract ${who(k.target)}`;
     case "react": return `react ${k.emoji}`;
+    case "found": return `found ${who(k.target)} ${k.what}`;
+    case "got": return `got ${who(k.target)} ${k.what}`;
+    case "lost": return `lost ${who(k.target)} ${k.how}`;
   }
 }
 

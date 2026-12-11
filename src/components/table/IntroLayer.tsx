@@ -110,7 +110,8 @@ export function IntroLayer({ view, onDone }: { view: TableView; onDone?: () => v
 /** a new round: "ROUND 2 OF 3 · Villagers protect · Thieves steal", over the centre for ROUND_MS */
 export function RoundBanner({ view }: { view: TableView }) {
   const [opened] = useState(() => view.events.at(-1)?.n ?? 0);
-  const last = [...view.events].reverse().find((e) => e.type === "round");
+  // (owner 2026-12-11) the mandatory vote gets the same banner: before it, nothing said the last round was over
+  const last = [...view.events].reverse().find((e) => e.type === "round" || (e.type === "vote" && (e.data as { final?: boolean })?.final));
   const [gone, setGone] = useState<number | null>(null);
   const fresh = last && last.n > opened && gone !== last.n ? last : null;
   useEffect(() => {
@@ -120,16 +121,22 @@ export function RoundBanner({ view }: { view: TableView }) {
   }, [fresh]);
   if (!fresh || view.phase.kind === "over") return null;
   const r = (fresh.data as { round?: number }).round ?? view.round;
+  const final = fresh.type === "vote";
   return (
-    <div key={fresh.n} className="tt-banner pointer-events-none absolute z-[9] w-[300px] -translate-x-1/2 rounded-2xl px-4 py-3 text-center shadow-[inset_0_0_0_1.5px_#f7bb1f,0_16px_36px_rgba(0,0,0,.7)]"
+    <div key={fresh.n} className="tt-banner pointer-events-none absolute z-[20] w-[300px] -translate-x-1/2 rounded-2xl px-4 py-3 text-center shadow-[inset_0_0_0_1.5px_#f7bb1f,0_16px_36px_rgba(0,0,0,.7)]"
       style={{ left: W / 2, top: BOX_TOP - 20, background: "linear-gradient(rgba(12,44,107,.97), rgba(2,18,48,.97))" }} role="status" aria-live="polite">
+      {final ? <>
+        <p className="font-[family-name:var(--font-cinzel)] text-[24px] font-black tracking-[2px] text-[#f7bb1f]">MANDATORY VOTE</p>
+        <p className="mt-1 text-[15px] font-semibold text-[#ffe7a6]">Vote one player out</p>
+      </> : <>
       <p className="font-[family-name:var(--font-cinzel)] text-[24px] font-black tracking-[3px] text-[#f7bb1f]">ROUND {r} OF {view.rounds}</p>
       <div className="mt-1.5 flex items-center justify-center gap-2 text-[13px] text-[#ffe7a6]">
         <img src="/art/badges/tunga.webp" alt="" className="h-[26px] w-auto" /> Villagers protect
         <span className="text-[#f7bb1f]">·</span>
         <img src="/art/badges/thieves.webp" alt="" className="h-[26px] w-auto" /> Thieves steal
       </div>
-      {r === view.rounds && <p className="mt-1 text-[12px] font-semibold text-[#ff8a7a]">Last round · the final vote comes next</p>}
+      {r === view.rounds && <p className="mt-1 text-[12px] font-semibold text-[#ff8a7a]">Last round · mandatory vote next</p>}
+      </>}
     </div>
   );
 }

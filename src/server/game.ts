@@ -118,10 +118,11 @@ function autoMove(row: GameRow, bots: BotTable, s: State, seat: number): Move {
  *  every phone lights each new public moment for SPOT_MS, so the clock and the bots wait that long first (at most 3). */
 function filmHoldMs(s: State, from: number): number {
   const events = s.events.filter((e) => e.to === "all");
-  const n = events.filter((e) => e.n >= from && spotFor(e as never, events as never)).length;
+  // (owner 2026-12-11) each reaction is a beat too: the clock waits for every one (at most 6 moments)
+  const spots = events.filter((e) => e.n >= from).map((e) => spotFor(e as never, events as never)).filter((x) => x !== null);
   // (owner 2026-12-09) a new round shows its banner first
   const round = events.some((e) => e.n >= from && e.type === "round") ? ROUND_MS : 0;
-  return Math.min(3, n) * SPOT_MS + round;
+  return spots.slice(0, 6).reduce((ms, x) => ms + (x.ms ?? SPOT_MS), 0) + round;
 }
 
 /** decisions that wait on nobody's turn (votes, Bhukamp): the server's seats answer at once */

@@ -2,7 +2,7 @@
 // from a stored game. A server call has no memory between requests, so each call rebuilds every bot's brain from the
 // game's own log: it reads the OLD events quietly (beliefs only, no talk), then the NEW ones out loud (it may answer).
 // What a bot already said is read back from the log, so a rebuilt bot never says the same hunch twice.
-import { Brain, decide, desperate, reconsider, voteEvidence, lastWord, beforeMove, SKILLS, talkPriority, worthSaying, talkyOf, type SkillName } from "@/rules/brain";
+import { Brain, decide, desperate, reconsider, voteEvidence, lastWord, beforeMove, SKILLS, talkPriority, worthSaying, sayBeats, saidJust, talkyOf, type SkillName } from "@/rules/brain";
 import { next } from "@/rules/rng";
 import { ask, canReact, canSpeak, move, tell, type Move, type State, type Talk } from "@/rules/game";
 
@@ -55,7 +55,7 @@ export class BotTable {
   decide(seat: number, s: State): Move {
     return decide(this.brain(seat, s), s, this.r);
   }
-  beforeMove(seat: number, s: State, m: Move): Talk | null { return beforeMove(this.brain(seat, s), s, m); }
+  beforeMove(seat: number, s: State, m: Move): Talk | null { const b = this.brain(seat, s), t = beforeMove(b, s, m); return t && b.exact(s, t); }
 
   /** ONE VOICE AT A TIME (owner 2026-11-23: "every bot chats at once — too messy and off putting"): every bot reads what
    *  just happened, but after each move only ONE bot says ONE thing out loud, and at most one whisper goes. Who speaks:
@@ -64,9 +64,11 @@ export class BotTable {
     type Line = { seat: number; talk: Talk; prio: number };
     const said: Line[] = [];
     const priv: (() => State)[] = [], urgent: (() => State)[] = [];
+    const beats: { seat: number; talk: Talk; re: number }[] = [];
     for (const bot of this.bots) {
       if (s.phase.kind === "over") return s;
       const b = this.brain(bot.seat, s);
+      beats.push(...b.beats.splice(0).map((x) => ({ seat: bot.seat, ...x })));
       b.hunch(s, this.r, bigMoment(s));
       b.scheme(s, this.r);
       const may = canSpeak(s, bot.seat);
@@ -74,21 +76,25 @@ export class BotTable {
       // (owner 2026-12-10) REACTIONS any time: answering an accusation, answering any action card
       // aimed at it. Accusing, announcing, whispering: only on its own turn
       const reacts = b.react.splice(0);
+      // (owner 2026-12-11) every line goes through exact(): a role named, never "a thief" / "with the village"
+      const add = (talk: Talk, prio: number) => { const t = b.exact(s, talk); if (t && !saidJust(s, bot.seat, t)) said.push({ seat: bot.seat, talk: t, prio }); };
       if (canReact(s, bot.seat)) {
         const owes = b.afterShuffle(s); // (owner 2026-12-10) the argument after a Dal Badal goes first
-        if (owes) said.push({ seat: bot.seat, talk: owes, prio: 7 });
+        if (owes) add(owes, 7);
         const mineIs = b.counter(s); // (owner 2026-12-10) someone claimed my role: "I am Sarpanch", then their name
-        if (mineIs) said.push({ seat: bot.seat, talk: mineIs, prio: 6 });
-        for (const t of b.defend(s)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) + 3 }); // answer an accusation first
-        for (const t of reacts.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) + 2 });
+        if (mineIs) add(mineIs, 6);
+        for (const t of b.defend(s)) add(t, talkPriority(s, bot.seat, t) + 3); // answer an accusation first
+        for (const t of reacts.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) add(t, talkPriority(s, bot.seat, t) + 2);
       }
       if (!may) continue;
       const found = b.foundStone(s); // (owner 2026-12-10) "Chirag has the Tunga Stone": not held back by one line a round
-      if (found) said.push({ seat: bot.seat, talk: found, prio: 5 });
-      for (const t of out.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) said.push({ seat: bot.seat, talk: t, prio: talkPriority(s, bot.seat, t) });
-      for (const a of asks) { const at = s; priv.push(() => ask(at, bot.seat, a.to, a.card)); }
-      for (const w of tells) { const at = s; (desperate(s, bot.seat) ? urgent : priv).push(() => tell(at, bot.seat, w.to, w.talk)); }
+      if (found) add(found, 5);
+      for (const t of out.filter((t) => worthSaying(s, bot.seat, t)).slice(0, MAX_LINES)) add(t, talkPriority(s, bot.seat, t));
+      for (const a of asks) { priv.push(() => ask(s, bot.seat, a.to, a.card)); }
+      for (const w of tells) { const wt = b.exact(s, w.talk); if (wt) (desperate(s, bot.seat) ? urgent : priv).push(() => tell(s, bot.seat, w.to, wt)); }
     }
+    // (owner 2026-12-11) reactions to the card first, each its own beat
+    { const at = s; s = sayBeats(s, beats, (seat, t) => this.brain(seat, at).exact(at, t)); }
     if (priv.length && s.phase.kind !== "over") {
       const pick = priv[Math.floor(next(this.r) * priv.length)];
       try { s = pick(); } catch { /* the seats moved since: skip it */ }
@@ -114,7 +120,7 @@ export class BotTable {
       if (s.phase.kind !== "vote" || (lines >= 2 && !s.phase.final)) break;
       if (bot.seat in (s.phase.ballots as Record<number, unknown>) || !canSpeak(s, bot.seat)) continue;
       const b = this.brain(bot.seat, s), t = s.phase.final ? lastWord(b, s) : voteEvidence(b, s);
-      if (t) { s = move(s, bot.seat, { kind: "say", talk: t }); lines++; }
+      const te = t && b.exact(s, t); if (te) { s = move(s, bot.seat, { kind: "say", talk: te }); lines++; }
     }
     return s;
   }
@@ -160,7 +166,7 @@ export function rebuild(bot: BotSeat, s: State, from: number, notes: Map<number,
   b.notes = notes;
   // the random stream used here is thrown away, and so is any talk it would have made
   b.read({ ...s, events: s.events.slice(0, Math.min(from, s.events.length)) }, { rng: 1 });
-  b.out = []; b.react = []; b.noted = []; b.askedMe = []; b.tells = []; b.asks = [];
+  b.out = []; b.react = []; b.beats = []; b.noted = []; b.askedMe = []; b.tells = []; b.asks = [];
   remember(b, s);
   return b;
 }
@@ -172,7 +178,7 @@ function notesFrom(s: State, seat: number): Map<number, boolean> {
 }
 
 // (owner 2026-11-22) speaking for itself a bot says its side only — never a role (see Brain.selfLine)
-const claimFor = (b: Brain, _s: State): Talk => b.selfLine();
+const claimFor = (b: Brain, s: State): Talk => b.selfLine(s);
 
 function lastIndex(s: State, f: (e: State["events"][number]) => boolean): number {
   for (let i = s.events.length - 1; i >= 0; i--) if (f(s.events[i])) return i;

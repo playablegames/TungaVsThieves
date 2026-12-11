@@ -17,27 +17,38 @@ export function useMomentShowing() {
   return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => showing, () => false);
 }
 
+// (2026-12-11) the reaction beats that have started (or were skipped): their bubble may show now
+const started = new Set<number>();
+export const beatStarted = (n: number) => started.has(n);
+
 export function useSpotlight(view: TableView): Spot | null {
   const seen = useRef<number | null>(null);
   const [queue, setQueue] = useState<Spot[]>([]);
   const lastN = view.events.at(-1)?.n ?? 0;
   useEffect(() => {
     if (seen.current === null) { seen.current = lastN; return; } // opening the table: the past stays quiet
-    const fresh = view.events.filter((e) => e.n > seen.current!).map((e) => spotFor(e, view.events)).filter((s): s is Spot => s !== null);
+    const fresh = view.events.filter((e) => e.n > seen.current!).map((e) => spotFor(e, view.events)).filter((s): s is Spot => s !== null)
+      // (2026-12-11) a card's reactions come straight after the card, before the pass that ends the turn
+      .sort((a, b) => (a.re ?? a.key) - (b.re ?? b.key) || a.key - b.key);
     seen.current = lastN;
     // it's MY move: the clock runs for me — only the newest moment shows
     const ph = view.phase as { kind: string; seat?: number; ballots?: Record<string, unknown> };
     const mine = (ph.kind === "turn" || ph.kind === "pass") && ph.seat === view.you
       || (ph.kind === "vote" && view.players[view.you]?.alive && !(String(view.you) in (ph.ballots ?? {})));
-    if (fresh.length) setQueue((q) => [...q, ...fresh].slice(mine ? -1 : -4));
+    if (fresh.length) setQueue((q) => {
+      const all = [...q, ...fresh], keep = all.slice(mine ? -1 : -7);
+      for (const x of all) if (!keep.includes(x)) started.add(x.key); // dropped: its words show at once
+      return keep;
+    });
   }, [lastN, view.events, view.players, view.phase, view.you]);
   const now = queue[0] ?? null;
-  const key = now?.key;
+  const key = now?.key, ms = now?.ms ?? SPOT_MS;
+  if (key !== undefined) started.add(key);
   useEffect(() => {
     if (key === undefined) return;
-    const t = setTimeout(() => setQueue((q) => (q[0]?.key === key ? q.slice(1) : q)), SPOT_MS);
+    const t = setTimeout(() => setQueue((q) => (q[0]?.key === key ? q.slice(1) : q)), ms);
     return () => clearTimeout(t);
-  }, [key]);
+  }, [key, ms]);
   useEffect(() => setShowing(queue.length > 0), [queue.length]);
   useEffect(() => () => setShowing(false), []);
   return now;

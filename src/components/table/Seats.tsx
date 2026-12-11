@@ -190,7 +190,7 @@ export function Seats({ clock = null, below, spot = null, lit = null, players, y
                 or a role's colour. A line with no room left wraps into a hidden second column: whole lines only, the first first */}
             {game && (() => {
               const b = p.alive ? below![p.seat] : undefined, at = belowSpot(p.seat, you, count_), many = count_ > 8;
-              const lines = b ? [...(b.own ? [`“${b.own}”`] : []), ...b.others.slice(0, many ? 1 : 2)] : [];
+              const lines = b ? [...(b.own ? [b.own] : []), ...b.others].slice(0, 2) : []; // (owner 2026-12-11) 2 short lines at most
               const move = !me && doing[p.seat] && (!lines.length || at.h >= (many ? 46 : 40)) ? doing[p.seat] : null;
               if (!move && !lines.length) return null;
               const shade = "[text-shadow:0_1px_3px_#000,0_0_6px_#000] [overflow-wrap:anywhere] tt-pop w-full shrink-0 text-balance text-center";
