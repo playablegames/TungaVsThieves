@@ -54,7 +54,7 @@ describe("who they might be, below each player (owner 2026-12-10)", () => {
   const stone = (seat: number, target: number, has: boolean, which?: string) => say(seat, { t: "stone", target, has, ...(which ? { which } : {}) });
   const kundli = (seat: number, target: number, role: string) => say(seat, { t: "saw_role", target, role });
   const dal = (seat: number, ...targets: number[]) => ev(++n, "dal_badal", seat, "", { targets });
-  const w = (...e: Ev[]) => Object.fromEntries(Object.entries(whoTheyMightBe(e, N, 0).below).map(([k, v]) => [k, [v.own, ...v.others]]));
+  const w = (...e: Ev[]) => Object.fromEntries(Object.entries(whoTheyMightBe(e, N, 0).below).map(([k, v]) => [k, [v.own, ...v.others, ...(v.about ?? [])]]));
 
   // (owner 2026-12-11) below = ONLY their own claim, 1-2 words: "Baba", "Was Baba, now Teacher", "Have Tunga Stone", "Had Bhadra Stone"
   it("their own role, then their own Stone, each a few words", () => {
@@ -74,11 +74,14 @@ describe("who they might be, below each player (owner 2026-12-10)", () => {
     expect(w(stone(1, 1, true, "TUNGA_STONE"), stone(1, 1, false), stone(1, 1, true, "BHADRA_STONE"))).toEqual({ 1: ["Have Bhadra Stone"] });
     expect(w(I(2, "Baba"), say(2, { t: "retract", target: 2 }))).toEqual({});
   });
-  it("what others say about you: only accusations stay, as 'Called Chor' (owner 2026-12-11 'what about accusations?')", () => {
-    expect(w(thief(2, 1, "Chor"), good(3, 1), stone(4, 1, true, "TUNGA_STONE"), kundli(2, 3, "Baba"))).toEqual({ 1: [null, "Called Chor"] });
-    expect(w(I(1, "Sarpanch"), thief(2, 1, "Chor"))).toEqual({ 1: ["Sarpanch", "Called Chor"] });
+  it("what others say about you: same words as your own claims, with ×2 (owner 2026-12-11 'same system for everyone')", () => {
+    expect(w(thief(2, 1, "Chor"), good(3, 1), stone(4, 1, true, "TUNGA_STONE"), kundli(2, 3, "Baba"))).toEqual({ 1: [null, "Chor", "Have Tunga Stone"], 3: [null, "Baba"] });
+    expect(w(I(1, "Sarpanch"), thief(2, 1, "Chor"))).toEqual({ 1: ["Sarpanch", "Chor"] });
     // two say Chor, one says Gunda: the role said most, and how many
-    expect(w(thief(2, 1, "Chor"), thief(3, 1, "Gunda"), thief(4, 1, "Chor"))).toEqual({ 1: [null, "Called Chor ×2"] });
+    expect(w(thief(2, 1, "Chor"), thief(3, 1, "Gunda"), thief(4, 1, "Chor"))).toEqual({ 1: [null, "Chor ×2"] });
+    // a Kundli naming the role they claimed adds nothing new (game BBFN4: Kundli on Circuit said Sarpanch)
+    expect(w(kundli(2, 7, "Sarpanch"))).toEqual({ 7: [null, "Sarpanch"] });
+    expect(w(kundli(2, 7, "Sarpanch"), I(7, "Sarpanch"))).toEqual({ 7: ["Sarpanch"] });
     // so those words count in the number above the speaker
     const a = thief(2, 1, "Chor");
     expect(whoTheyMightBe([a], N, 0).shown.has(a.n)).toBe(false);

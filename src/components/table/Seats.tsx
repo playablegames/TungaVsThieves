@@ -140,6 +140,12 @@ export function Seats({ clock = null, below, spot = null, lit = null, players, y
                   aria-label={`${votes[p.seat]} votes`}>{votes[p.seat]}</span>
               )}
             </div>
+            {/* (owner 2026-12-11 "last action at the top") above the card, every seat (yours too), clear of the unread number;
+                a bubble or "thinking" takes its place */}
+            {game && doing[p.seat] && !live[p.seat]?.length && thinking !== p.seat && (
+              <p className="pointer-events-none absolute bottom-[calc(100%+13px)] left-1/2 w-[120px] -translate-x-1/2 text-balance text-center font-semibold [text-shadow:0_1px_3px_#000,0_0_6px_#000] tt-pop"
+                style={{ color: doing[p.seat]!.passed ? "#c9cfdf" : "#f7bb1f", fontSize: count_ > 8 ? 10.5 : 12, lineHeight: count_ > 8 ? "12px" : "14px", opacity: p.alive ? 1 : 0.7 }}>{doing[p.seat]!.text}</p>
+            )}
             {/* (owner 2026-12-10) said and not read yet: a number above them, never dimmed; tap them to read it */}
             {unread[p.seat] && !reveal && !live[p.seat]?.length && thinking !== p.seat && (
               <span key={unread[p.seat].n} className="tt-pop pointer-events-none absolute -top-[13px] left-1/2 z-[5] -ml-[12px] grid h-[24px] w-[24px] place-items-center rounded-full rounded-bl-[5px] text-[12.5px] font-bold shadow-[0_0_0_2px_#021230,0_4px_10px_rgba(0,0,0,.5)]"
@@ -190,9 +196,10 @@ export function Seats({ clock = null, below, spot = null, lit = null, players, y
                 or a role's colour. A line with no room left wraps into a hidden second column: whole lines only, the first first */}
             {game && (() => {
               const b = p.alive ? below![p.seat] : undefined, at = belowSpot(p.seat, you, count_), many = count_ > 8;
-              const lines = b ? [...(b.own ? [b.own] : []), ...b.others].slice(0, 3) : []; // (owner 2026-12-11) short lines; what has no room hides
-              const move = !me && doing[p.seat] ? doing[p.seat] : null;
-              if (!move && !lines.length) return null;
+              // (owner 2026-12-11) their own claims (cream), then what others say about them (the accusation colour)
+              const lines = b ? [...(b.own ? [b.own] : []), ...b.others] : [];
+              const about = b?.about ?? [];
+              if (!lines.length && !about.length) return null;
               // (owner 2026-12-11 "fix all glitches") the bubble of the seat just under this one sits over these words: they
               // step aside while it shows
               const here = seatSpot(p.seat, you, count_);
@@ -202,8 +209,7 @@ export function Seats({ clock = null, below, spot = null, lit = null, players, y
                 <div className="relative h-0 w-0">
                   <div className="absolute top-0 flex flex-col flex-wrap content-start overflow-hidden transition-opacity duration-200" data-room={p.seat} style={{ width: at.w, height: at.h, left: at.cx - x - at.w / 2, opacity: covered ? 0 : 1 }}>
                     {lines.map((line) => <p key={line} data-below={p.seat} className={`${shade} pt-px font-medium text-[#fff7e0] ${many ? "text-[10px] leading-[11px]" : "text-[11.5px] leading-[12.5px]"}`}>{line}</p>)}
-                    {/* (owner 2026-12-11 "the claims are still not below the players") the claims first: a long last move used to push them out of sight */}
-                    {move && <p key={move.text} className={`${shade} pt-[2px] font-semibold ${many ? "text-[10.5px] leading-[12px]" : "text-[12px] leading-[14px]"}`} style={{ color: move.passed ? "#c9cfdf" : "#f7bb1f", opacity: p.alive ? 1 : 0.7 }}>{move.text}</p>}
+                    {about.map((line) => <p key={`a${line}`} data-about={p.seat} className={`${shade} pt-px font-semibold text-[#ff8a7a] ${many ? "text-[10px] leading-[11px]" : "text-[11.5px] leading-[12.5px]"}`}>{line}</p>)}
                   </div>
                 </div>
               );

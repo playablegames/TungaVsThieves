@@ -71,7 +71,7 @@ export function lastMoves(events: Ev[], names: string[], you: number): Record<nu
  *  quotes, then what others say about them, always with whose word it is: it must never read as a fact. Out loud only, true
  *  or false alike; the game never judges, moves or ticks a claim. After a Dal Badal the words about a shuffled role card
  *  turn into the past ("I was Teacher", "Shyam said Chor"). Worked out from the log: a reload brings it back. */
-export interface Below { own: string | null; others: string[] }
+export interface Below { own: string | null; others: string[]; about?: string[] } // about: what OTHERS say about them (shown above the seat)
 type Claim = { text: string; how?: "Kundli" | "Talashi"; past?: boolean; n: number };
 type Own = { role?: string; prev?: string; was?: string; village?: boolean; stone?: string; had?: string; none?: boolean };
 const THIEF_WORD = new Set(["thief", "Chor", "Lootera", "Gunda", "Daku"]);
@@ -97,6 +97,7 @@ export function whoTheyMightBe(events: Ev[], names: string[], you: number, hold:
       if (n >= (hold[from] ?? Infinity)) return;
       const o = (own[from] ??= {});
       o.had = o.stone ?? stoneName(k.which); delete o.stone; delete o.none;
+      if (k.how === "robbed" && !out.has(k.target)) ((said[k.target] ??= {})[from] ??= {}).stone = { text: stoneName(k.which), n };
       return;
     }
     const x = k.t === "claim" ? from : "target" in k ? k.target : -1;
@@ -159,19 +160,24 @@ export function whoTheyMightBe(events: Ev[], names: string[], you: number, hold:
     const stone = o.stone ? `Have ${o.stone}` : o.had ? `Had ${o.had}` : o.none ? "No Stone" : null;
     if (role || stone) below[Number(k)] = { own: role ?? stone, others: role && stone ? [stone] : [] };
   }
-  // (owner 2026-12-11 "what about accusations?") under the accused: "Called Lootera", "×2" when more say it — the role
-  // said most, from players still standing by it (taken back = gone; a Dal Badal on them = gone)
+  // (owner 2026-12-11: "same system for everyone: accusation at the below, role claim in the bottom in different colour")
+  // what OTHERS say about a player, in the same words as their own claims: the role named most ("Lootera", a Kundli's
+  // "Sarpanch") and the Stone ("Have Tunga Stone" / "No Stone"); Seats shows these in the accusation colour. Taken back =
+  // gone; after a Dal Badal on them the role words go.
   for (const [k, by] of Object.entries(said)) {
     const x = Number(k);
     if (out.has(x)) continue;
-    const tally: Record<string, number> = {};
-    for (const [f, w] of Object.entries(by)) {
-      const r = w.role;
-      if (Number(f) === x || !r || r.past || !THIEF_WORD.has(r.text)) continue;
-      tally[r.text] = (tally[r.text] ?? 0) + 1;
-    }
-    const best = Object.entries(tally).sort((a, b) => b[1] - a[1])[0];
-    if (best) (below[x] ??= { own: null, others: [] }).others.push(`Called ${best[0]}${best[1] > 1 ? ` ×${best[1]}` : ""}`);
+    const most = (pick: (w: { role?: Claim; stone?: Claim }) => string | undefined) => {
+      const t: Record<string, number> = {};
+      for (const [f, w] of Object.entries(by)) { const v = Number(f) === x ? undefined : pick(w); if (v) t[v] = (t[v] ?? 0) + 1; }
+      const top = Object.entries(t).sort((a, b) => b[1] - a[1])[0];
+      return top && (top[1] > 1 ? `${top[0]} ×${top[1]}` : top[0]); // (owner) "have ×2": how many say it
+    };
+    const role = most((w) => (w.role && !w.role.past ? (w.role.text === "thief" ? "Thief" : w.role.text === "villager" ? "Villager" : w.role.text) : undefined));
+    const stone = most((w) => (w.stone ? (w.stone.text === "no Stone" ? "No Stone" : `Have ${w.stone.text}`) : undefined));
+    const mine = below[x];
+    const lines = [role, stone].filter((l): l is string => Boolean(l) && l !== mine?.own && !mine?.others.includes(l as string));
+    if (lines.length) (below[x] ??= { own: null, others: [] }).about = lines;
   }
   return { below, shown };
 }
