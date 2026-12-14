@@ -66,7 +66,7 @@ const HEARD = new Map<string, number>();
 const SAY_MS = 6000; // (owner 2026-12-08) how long an out-loud bubble stays on the seat
 const CHAT_EVENTS = new Set(["say", "chat", "whisper", "whisper_seen", "heard"]);
 
-export function Table({ intro = true, onIntroDone, view, deadline, now, total = 20, onMove, initialOpen = null, voice = null, bots = [], onWhisper, onTell, onChat, onAnnounce, initialBox = null }: {
+export function Table({ intro = true, onIntroDone, view, deadline, now, total = 20, onMove, initialOpen = null, voice = null, bots = [], onWhisper, onTell, onChat, onAnnounce, initialBox = null, coachAllowed = true }: {
   view: TableView; deadline: number | null; now: () => number; total?: number; onMove: (m: Move) => void;
   /** dev previews: false = no village intro */
   intro?: boolean;
@@ -74,6 +74,8 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
   onIntroDone?: () => void;
   /** the bots' seats (they get tags, not chat) */
   bots?: number[];
+  /** (2026-12-14) false in the Teach me lesson: the teacher talks, the coach stays quiet */
+  coachAllowed?: boolean;
   /** dev preview only: start with this seat's box open */
   initialBox?: number | null;
   /** send a private chat line to one player (owner 2026-11-22) */
@@ -330,7 +332,7 @@ export function Table({ intro = true, onIntroDone, view, deadline, now, total = 
   const botTable = bots.length > 0 && bots.length >= view.players.length - 1;
   const coachBlocked = spot !== null || open !== null || giving || up.length > 0 || panelOn
     || (view.phase.kind === "vote" && deadline !== null && t !== null && deadline - t < 5000);
-  const coach = useCoach(view, botTable, coachIsOn, coachBlocked, t ?? 0);
+  const coach = useCoach(view, botTable, coachIsOn && coachAllowed, coachBlocked, t ?? 0);
   const overNow = view.phase.kind === "over";
   const counted = useRef(false);
   useEffect(() => { if (overNow && !counted.current && coachIsOn) { counted.current = true; bumpCoachGames(); } }, [overNow, coachIsOn]);

@@ -15,9 +15,9 @@ import { EmailCode } from "@/components/EmailCode";
 import { PlayToPayLine } from "@/components/PlayToPay";
 import { NICKNAMES, isMinor, readGate } from "@/lib/gate";
 import { NAME_MAX } from "@/lib/names";
+import { learned, markLearned } from "@/tutorial/learned";
 
 const NAME_KEY = "tunga:name";
-const LEARNED = "tunga:learned";
 /** Play with bots opens your table's lobby with 4 bots (owner 2026-11-23: one step); more bots are added there —
  *  4 to 12 players, the box's own range (rules 1.1; 2026-11-18 it stopped at 5 players) — 5 to start with */
 const BOTS_START = 4; // owner 2026-11-22: start at 4 bots + you = 5 players, 2 rounds
@@ -107,8 +107,12 @@ function Entry() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, goBack]);
   const [codeFor, setCodeFor] = useState<null | "create" | "join" | "bots" | "learn">(null);
+  // TEACH ME (owner 2026-12-12): the first Play tap on a phone that never played asks once: lesson or straight in
+  const [teachFor, setTeachFor] = useState<null | "create" | "bots">(null);
   async function choose(kind: "create" | "join" | "bots" | "learn") {
     setError(null);
+    if (kind === "learn") { router.push("/learn"); return; }
+    if ((kind === "create" || kind === "bots") && !learned()) { setTeachFor(kind); return; }
     if (!readGate()) { setGateFor(kind); return; }
     if (isMinor()) {
       if (kind === "create" || kind === "join") { setError("Under 18, you can play with bots. Tables with other people open at 18."); return; }
@@ -143,14 +147,6 @@ function Entry() {
     setError(null); setBusy(true);
     try { localStorage.setItem(NAME_KEY, name.trim()); } catch {}
     try {
-      if (ask === "learn") {
-        try { localStorage.setItem(LEARNED, "yes"); } catch {}
-        // (2026-11-19) the guided first game went with the old rules: for now it is a plain game with 4 bots (5 players, owner 2026-11-22)
-        const t = await api.createWithBots(name, 4);
-        saveToken(t.code, t.token);
-        router.push(`/g/${t.code}`);
-        return;
-      }
       // (2026-10-14) Play with bots: the table is seated, dealt and started in ONE call (it was three)
       const r = ask === "join" ? await api.join(code.trim().toUpperCase(), name) : ask === "bots" ? await api.createWithBots(name, BOTS_START) : await api.create(name);
       saveToken(r.code, r.token);
@@ -229,8 +225,21 @@ function Entry() {
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-night-deep/70" onClick={() => setComfort(false)}>
           <div role="dialog" aria-label="Settings" onClick={(e) => e.stopPropagation()} className="sheet-up flex w-full max-w-md flex-col gap-3 rounded-t-3xl bg-night px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 shadow-[0_-12px_40px_rgba(0,0,0,.6)]">
             <AccountLine />
+            <button type="button" onClick={() => router.push("/learn")} className="btn-line min-h-12 rounded-full text-[15px] font-semibold">Teach me the game</button>
             <MotionSettings />
             <button type="button" onClick={() => setComfort(false)} className="btn-line min-h-12 rounded-full text-[15px] font-semibold">Done</button>
+          </div>
+        </div>
+      )}
+      {teachFor && (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-night-deep/70" onClick={() => setTeachFor(null)}>
+          <div role="dialog" aria-labelledby="teach-title" onClick={(e) => e.stopPropagation()}
+            className="sheet-up flex w-full max-w-md flex-col gap-3 rounded-t-3xl bg-night px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-6 shadow-[0_-12px_40px_rgba(0,0,0,.6)]">
+            <h2 id="teach-title" className="pb-1 text-center font-[family-name:var(--font-engraved)] text-[24px] font-bold uppercase tracking-wide text-boxgold">First time playing?</h2>
+            <button type="button" onClick={() => { setTeachFor(null); router.push("/learn"); }}
+              className="btn-gold min-h-14 rounded-full text-[18px] font-semibold">Teach me (10 min)</button>
+            <button type="button" onClick={() => { const k = teachFor; setTeachFor(null); markLearned(); void choose(k); }}
+              className="btn-line min-h-[52px] rounded-full text-[16px] font-semibold">I know the game</button>
           </div>
         </div>
       )}

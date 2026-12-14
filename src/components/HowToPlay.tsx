@@ -134,7 +134,7 @@ export function HowToPlay({ onClose, onLearn }: { onClose: () => void; onLearn: 
 
       <footer className="flex gap-2 border-t border-boxgold/25 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         <button type="button" onClick={onClose} className="btn-line min-h-12 flex-1 rounded-full text-[15px] font-semibold">Done</button>
-        <button type="button" onClick={onLearn} className="btn-gold min-h-12 flex-[1.4] rounded-full text-[16px] font-semibold">Learn by playing</button>
+        <button type="button" onClick={onLearn} className="btn-gold min-h-12 flex-[1.4] rounded-full text-[16px] font-semibold">Teach me</button>
       </footer>
     </div>
   );
